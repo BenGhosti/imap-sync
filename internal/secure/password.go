@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -38,6 +39,10 @@ const MaxPasswordBytes = 1024
 // ErrPasswordTooLong is returned when a password exceeds MaxPasswordBytes.
 var ErrPasswordTooLong = errors.New("password too long")
 
+// hashSlots bounds concurrent Argon2 work. Each hash uses 64 MiB by default,
+// so a burst of login attempts cannot exhaust the container's memory.
+var hashSlots = make(chan struct{}, 4)
+
 // HashPassword hashes a plaintext password with Argon2id and returns a
 // PHC-formatted string safe for storage.
 func HashPassword(password string) (string, error) {
@@ -56,6 +61,8 @@ func HashPasswordWithParams(password string, p Argon2Params) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
 	hash := argon2.IDKey([]byte(password), salt, p.Iterations, p.Memory, p.Parallelism, p.KeyLength)
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, p.Memory, p.Iterations, p.Parallelism,
@@ -73,7 +80,9 @@ func VerifyPassword(encoded, password string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	got := argon2.IDKey([]byte(password), salt, p.Iterations, p.Memory, p.Parallelism, uint32(len(want)))
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	got := argon2.IDKey([]byte(password), salt, p.Iterations, p.Memory, p.Parallelism, p.KeyLength)
 	if subtle.ConstantTimeCompare(got, want) != 1 {
 		return false, nil
 	}
@@ -106,6 +115,9 @@ func parseArgon2(encoded string) (Argon2Params, []byte, []byte, error) {
 		case "t":
 			p.Iterations = uint32(n)
 		case "p":
+			if n > math.MaxUint8 {
+				return p, nil, nil, errors.New("invalid argon2 parallelism")
+			}
 			p.Parallelism = uint8(n)
 		}
 	}
@@ -117,7 +129,12 @@ func parseArgon2(encoded string) (Argon2Params, []byte, []byte, error) {
 	if err != nil {
 		return p, nil, nil, errors.New("invalid password hash")
 	}
+	if len(salt) > math.MaxUint32 || len(hash) > math.MaxUint32 {
+		return p, nil, nil, errors.New("password hash component too large")
+	}
+	// #nosec G115 -- lengths were checked against math.MaxUint32 above.
 	p.SaltLength = uint32(len(salt))
+	// #nosec G115 -- lengths were checked against math.MaxUint32 above.
 	p.KeyLength = uint32(len(hash))
 	return p, salt, hash, nil
 }

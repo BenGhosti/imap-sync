@@ -115,6 +115,7 @@ func (s *Server) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 		OTPURL:       key.URL(),
 		CreatedAt:    time.Now().Unix(),
 	}
+	// #nosec G117 -- this value is AES-GCM sealed before it reaches the cookie.
 	raw, err := json.Marshal(pending)
 	if err != nil {
 		s.serverError(w, r, err)
@@ -209,7 +210,7 @@ func (s *Server) handleSetup2FAPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setSessionCookie(w, r, raw, sessionTTL)
-	s.clearCookie(w, setupCookieName)
+	s.clearCookie(w, r, setupCookieName)
 
 	encoded, _ := json.Marshal(codes)
 	s.setSealedCookie(w, r, setupCodesCookieName, string(encoded), 10*time.Minute)
@@ -416,7 +417,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			s.log.Warn("delete session", "err", err)
 		}
 	}
-	s.clearSessionCookie(w)
+	s.clearSessionCookie(w, r)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -495,6 +496,7 @@ func (s *Server) setSealedCookie(w http.ResponseWriter, r *http.Request, name, v
 		s.log.Error("seal cookie", "name", name, "err", err)
 		return
 	}
+	// #nosec G124 -- Secure is derived from TLS or a trusted proxy.
 	http.SetCookie(w, &http.Cookie{
 		Name:     name,
 		Value:    sealed,
@@ -537,6 +539,15 @@ func (s *Server) readPendingSetup(r *http.Request) (*pendingSetup, bool) {
 	return &p, true
 }
 
-func (s *Server) clearCookie(w http.ResponseWriter, name string) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", HttpOnly: true, MaxAge: -1})
+func (s *Server) clearCookie(w http.ResponseWriter, r *http.Request, name string) {
+	// #nosec G124 -- deletion cookie; Secure is derived from TLS or proxy.
+	http.SetCookie(w, &http.Cookie{
+		Name:     name,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   s.isHTTPS(r),
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
+	})
 }

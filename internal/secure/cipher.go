@@ -34,6 +34,7 @@ func LoadOrCreateKey(path string) ([]byte, error) {
 		}
 	}
 
+	// #nosec G304 -- path is derived from DATA_DIR, not from user input.
 	data, err := os.ReadFile(path)
 	switch {
 	case err == nil:
@@ -50,6 +51,7 @@ func LoadOrCreateKey(path string) ([]byte, error) {
 		return nil, fmt.Errorf("generate key: %w", err)
 	}
 
+	// #nosec G304 -- path is derived from DATA_DIR, not from user input.
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("create key: %w", err)

@@ -129,6 +129,7 @@ func (s *Server) csrfCookie(next http.Handler) http.Handler {
 		}
 		if len(token) < 20 {
 			token = secure.RandomToken(32)
+			// #nosec G124 -- Secure is derived from TLS or a trusted proxy.
 			http.SetCookie(w, &http.Cookie{
 				Name:     csrfCookieName,
 				Value:    token,
@@ -326,6 +327,7 @@ func (s *Server) sameOrigin(r *http.Request, origin string) bool {
 }
 
 func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, token string, ttl time.Duration) {
+	// #nosec G124 -- Secure is derived from TLS or a trusted proxy.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    token,
@@ -338,12 +340,14 @@ func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, token 
 	})
 }
 
-func (s *Server) clearSessionCookie(w http.ResponseWriter) {
+func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	// #nosec G124 -- Secure is derived from TLS or a trusted proxy.
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   s.isHTTPS(r),
 		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 	})
@@ -356,6 +360,7 @@ func (s *Server) setFlash(w http.ResponseWriter, r *http.Request, kind, msg stri
 		s.log.Warn("seal flash message", "err", err)
 		return
 	}
+	// #nosec G124 -- Secure is derived from TLS or a trusted proxy.
 	http.SetCookie(w, &http.Cookie{
 		Name:     flashCookieName,
 		Value:    sealed,
@@ -372,8 +377,10 @@ func (s *Server) popFlash(w http.ResponseWriter, r *http.Request) (kind, msg str
 	if err != nil || c.Value == "" {
 		return "", ""
 	}
+	// #nosec G124 -- deletion cookie; Secure is derived from TLS or proxy.
 	http.SetCookie(w, &http.Cookie{
-		Name: flashCookieName, Value: "", Path: "/", HttpOnly: true, MaxAge: -1,
+		Name: flashCookieName, Value: "", Path: "/", HttpOnly: true,
+		Secure: s.isHTTPS(r), SameSite: http.SameSiteStrictMode, MaxAge: -1,
 	})
 	value, err := secure.DecryptString(s.key, c.Value)
 	if err != nil {

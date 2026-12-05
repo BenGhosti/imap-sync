@@ -73,10 +73,13 @@ to the public internet.
 | AUD-18 | Info | Accepted | Recovery codes are shown once and held in an encrypted, HttpOnly cookie for up to 10 minutes on the setup-complete page. They cannot be read by scripts. |
 | AUD-19 | Info | Accepted | No WebAuthn/hardware key; TOTP is phishable. Recovery codes mitigate lockout. WebAuthn is a possible future addition. |
 | AUD-20 | Info | Accepted | There is no persistent authentication audit log yet. Request logs include method, path, status and IP. |
+| AUD-21 | Low | Fixed | Argon2 hashing could be parallelised without bound, allowing a burst of login attempts to exhaust memory. Hashing now passes through a 4-slot semaphore (≈256 MiB worst case). |
+| AUD-22 | Info | Reviewed | `gosec` reported integer-conversion warnings for lengths already checked against `math.MaxUint32`; annotated with a justification instead of changing the proven-safe conversion. |
 
 ## Positive controls
 
-- Argon2id (64 MiB, 3 iterations, 2 lanes) for password hashes.
+- Argon2id (64 MiB, 3 iterations, 2 lanes) for password hashes, with at most
+  four concurrent hashes to bound memory use.
 - AES-256-GCM with random nonces and a version byte as AAD for credentials.
 - Session tokens are 32 random bytes; only SHA-256 hashes are stored.
 - Session ID rotation after the second factor.
@@ -95,8 +98,17 @@ to the public internet.
 
 `govulncheck ./...` at v0.1.0: **no vulnerabilities found**.
 
-`gosec ./...`: see CI output for the current result. Expected low-severity
-warnings are reviewed in this document rather than suppressed globally.
+`gosec ./...` at v0.1.0: **0 findings** after the fixes above. The scanner
+reports 14 narrowly scoped `#nosec` annotations, each with a reason in the
+code:
+
+- `G124` on cookies: `Secure` is derived from TLS or a trusted proxy at runtime,
+  which the scanner cannot evaluate statically.
+- `G203` on `safeURL`: only the server-generated TOTP QR data URI uses it.
+- `G304` on file paths: paths come from `DATA_DIR`, never from user input.
+- `G117` on the pending-setup JSON: it is AES-GCM sealed before it is stored.
+- `G115` on two integer conversions: the lengths are checked against
+  `math.MaxUint32` immediately before the conversion.
 
 ## Accepted risks and deployment requirements
 

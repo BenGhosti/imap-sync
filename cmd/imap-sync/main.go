@@ -105,7 +105,8 @@ func newLogger(cfg config.Config) (*slog.Logger, func(), error) {
 	if fi, err := os.Stat(logPath); err == nil && fi.Size() > 10<<20 {
 		_ = os.Rename(logPath, logPath+".1")
 	}
-	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o640)
+	// #nosec G304 -- logPath is derived from DATA_DIR.
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open log file: %w", err)
 	}

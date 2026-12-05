@@ -11,6 +11,9 @@ umask "$UMASK"
 
 if [ "$(id -u)" = "0" ]; then
     mkdir -p "$DATA_DIR"
+    # Keep the root directory writable for the app user even when the marker
+    # already matches (e.g. after restoring an appdata backup).
+    chown "$PUID:$PGID" "$DATA_DIR" 2>/dev/null || true
 
     # Recursive chown on a large Maildir is expensive, so only do it when the
     # configured owner actually changes. The marker lives in appdata.
