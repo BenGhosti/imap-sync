@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Import &amp; export</h2>
+      <p class="sub">Move mail in and out of the local archive as files.</p>
+    </div>
+    <span class="badge badge-info">next step</span>
+  </div>
+  <div class="empty">
+    <div class="empty-icon">{{template "icon-tools"}}</div>
+    <h3>File tools not wired up yet</h3>
+    <p>EML/MBOX import, folder and account export as MBOX/ZIP, and temporary export cleanup will live here.</p>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><div><h2>Export</h2></div></div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Single message as <code>.eml</code></li>
+      <li><span class="tick">✓</span> Folder as <code>.mbox</code> or <code>.zip</code></li>
+      <li><span class="tick">✓</span> Whole account as ZIP of Maildirs</li>
+      <li><span class="tick">✓</span> Files stored in <code>appdata/export</code></li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Import</h2></div></div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Upload <code>.eml</code> or <code>.mbox</code></li>
+      <li><span class="tick">✓</span> Choose local account and folder</li>
+      <li><span class="tick">✓</span> Dedupe against existing Message-IDs</li>
+      <li><span class="tick">✓</span> Parse errors are reported, not silently dropped</li>
+    </ul>
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,94 @@
+{{define "content"}}
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h2>Account</h2>
+        <p class="sub">Signed in as <strong>{{.User.Username}}</strong>.</p>
+      </div>
+      <span class="badge badge-ok">admin</span>
+    </div>
+
+    <form method="post" action="/settings/password" class="stack" autocomplete="off">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label class="field">
+        <span class="label">Current password</span>
+        <input class="input" type="password" name="current_password" autocomplete="current-password" required>
+      </label>
+      <label class="field">
+        <span class="label">New password</span>
+        <input class="input" type="password" name="new_password" autocomplete="new-password" minlength="10" required>
+        <span class="hint">At least 10 characters.</span>
+      </label>
+      <label class="field">
+        <span class="label">Confirm new password</span>
+        <input class="input" type="password" name="confirm_password" autocomplete="new-password" minlength="10" required>
+      </label>
+      <button class="btn btn-primary" type="submit">Update password</button>
+      <p class="hint">Changing the password signs out all other sessions.</p>
+    </form>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Two-factor authentication</h2>
+          <p class="sub">TOTP authenticator app.</p>
+        </div>
+        <span class="badge badge-ok">enabled</span>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="label">Recovery codes left</div>
+          <div class="stat-value" style="font-size:24px">{{.Data.RecoveryCodes}}</div>
+        </div>
+        <span class="badge {{if gt .Data.RecoveryCodes 0}}badge-info{{else}}badge-error{{end}}">
+          {{if gt .Data.RecoveryCodes 0}}unused{{else}}none left{{end}}
+        </span>
+      </div>
+      <p class="hint" style="margin-top:14px">Recovery codes were shown once during setup. Each code works a single time. Regenerating them will be added with the next account update.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2>Sessions</h2>
+          <p class="sub">Server-side, HttpOnly session cookies.</p>
+        </div>
+        <span class="badge">{{.Data.Sessions}} active</span>
+      </div>
+      <form method="post" action="/settings/sessions">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="btn btn-ghost btn-block" type="submit">Sign out all other sessions</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Application</h2>
+      <p class="sub">Runtime information for this container.</p>
+    </div>
+    <span class="badge badge-info">HTTP · LAN</span>
+  </div>
+  <div class="grid-3">
+    <div>
+      <div class="label">Version</div>
+      <div class="mono">{{.Version}}</div>
+    </div>
+    <div>
+      <div class="label">Data directory</div>
+      <div class="mono">{{.Data.DataDir}}</div>
+    </div>
+    <div>
+      <div class="label">Sync concurrency</div>
+      <div class="mono">{{.Data.SyncConcurrency}} account(s)</div>
+    </div>
+  </div>
+  <div class="divider"></div>
+  <p class="hint">The web UI is served over plain HTTP. Keep it on your LAN or reach it through a VPN. If you put a TLS reverse proxy in front later, set <code>TRUST_PROXY=1</code> so session cookies become <code>Secure</code>.</p>
+</section>
+{{end}}

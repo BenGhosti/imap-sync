@@ -7,31 +7,65 @@ Import/Export/Transfer bietet.
 
 ---
 
-## 1. Architektur (Vorschlag)
+## 1. Entscheidungen (Stand jetzt)
 
-**Ein Container, ein statisches Go-Binary, eingebettete UI.**
+| Thema | Entscheidung |
+|---|---|
+| Stack | **Go** + Go-Templates + **HTMX**, alles per `go:embed` im Binary |
+| Container | **ein** Container, SQLite (pure Go), kein Node/npm im Build |
+| Sync | **Pull-only** Archiv. Server wird beim Sync nie verändert |
+| Mailablage | **Maildir** pro Konto/Ordner + SQLite-Index |
+| UI-Sprache | **Englisch** |
+| Login | Benutzername + Passwort + **TOTP (Authenticator-App)** |
+| IMAP-Auth | **Benutzer + Passwort** (OAuth später möglich) |
+| Mail-Viewer | **kein Viewer** – nur Verwaltung/Metadaten (kleinere Angriffsfläche) |
+| Transfer | lokal → anderes IMAP-Konto (APPEND) + EML/MBOX-Export/Import |
+| Netz | **HTTP im LAN**, kein TLS im Container (VPN/Reverse-Proxy später) |
+| Maßstab | 5–10 Konten, 100k–500k Mails (FTS5, Pagination, Batch-Inserts) |
+| Secrets | Key-Datei in `appdata` (Backup von appdata = alles drin). Optionales Master-Passwort **später** |
 
-| Baustein | Entscheidung (Vorschlag) | Warum |
-|---|---|---|
-| Sprache | Go | statisches Binary, wenig RAM, `cgo-frei` möglich, ideal für Unraid |
-| DB | SQLite (`modernc.org/sqlite`, pure Go) | kein extra Container, eine Datei im appdata |
-| Web-UI | Go-Templates + HTMX + eigenes CSS, per `go:embed` eingebettet | kein Node/npm im Build nötig, lokal mit Go testbar, kleine Oberfläche |
-| IMAP | `go-imap` (v2) | TLS, UID-basiert, gut wartbar |
-| Mailablage | **Maildir** pro Konto/Ordner + SQLite-Index | eine Datei pro Mail, inkrementell, robust, andere Tools können mitlesen |
-| Scheduler | Go-Ticker + DB-Zeitstempel | kein Cron im Container nötig |
-| Auth | Argon2id + TOTP (RFC 6238) + Sessions | Passwort + 2FA wie gefordert |
-
-Ein **Single-Container**-Setup ist für Unraid am angenehmsten: ein Image,
-ein appdata-Ordner, keine externen Abhängigkeiten.
+> **Wichtig LAN/HTTP:** Login-Passwort und Session laufen unverschlüsselt
+> durchs LAN. Für Fernzugriff bitte VPN oder später TLS via Reverse Proxy.
+> Die App erkennt `X-Forwarded-Proto`, damit `Secure`-Cookies künftig
+> automatisch funktionieren.
 
 ---
 
-## 2. Datenlayout im appdata
+## 2. Architektur
+
+Ein statisches Go-Binary mit eingebetteter UI, SQLite und Maildir.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Container (PUID/PGID, /data, Port 8080)                     │
+│                                                             │
+│  HTTP-Server ── Auth (Argon2id, TOTP, Sessions, CSRF)       │
+│       │                                                     │
+│       ├── Web-UI (HTMX, Go-Templates, embedded)             │
+│       ├── Account-Verwaltung ── AES-256-GCM Credentials     │
+│       ├── Sync-Engine (go-imap/v2, Pull-only)               │
+│       ├── Scheduler (pro Konto Intervall)                   │
+│       ├── Import/Export/Transfer (EML/MBOX/ZIP + APPEND)    │
+│       └── SQLite (Metadaten, Index, Sync-Logs)              │
+│                                                             │
+│  /data = /mnt/user/appdata/imap-sync                        │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Warum so:** Ein Container ist auf Unraid am pflegeleichtesten. Go liefert
+ein statisches Binary mit wenig RAM. HTMX + Go-Templates brauchen keinen
+Node-Build, die UI bleibt klein und lokal testbar. Maildir ist robust,
+inkrementell sicherbar und notfalls mit anderen Tools lesbar.
+
+---
+
+## 3. Datenlayout im appdata
 
 ```
 /mnt/user/appdata/imap-sync/
-├── imapsync.db              # SQLite: Konten, Ordner, Mail-Index, Settings
+├── imapsync.db              # SQLite: User, Konten, Ordner, Mail-Index, Logs
 ├── secrets.key              # 32 Byte, 0600 -> verschlüsselt IMAP-Passwörter
+├── sessions.key             # 32 Byte, 0600 -> signiert/verschlüsselt Cookies
 ├── accounts/
 │   └── <account-slug>/
 │       └── mail/
@@ -47,99 +81,110 @@ ein appdata-Ordner, keine externen Abhängigkeiten.
 
 - **Maildir**, weil: atomare Zustellung, keine Korruption bei Abbruch,
   ein File = eine Mail, einfache inkrementelle Sicherung.
-- **SQLite-Index** für UI: Betreff, Absender, Datum, Message-ID,
-  Größe, Flags, UID/UIDVALIDITY, Pfad zur Maildatei.
+- **SQLite-Index** für UI: Betreff, Absender, Datum, Message-ID, Größe,
+  Flags, UID/UIDVALIDITY, Pfad zur Maildatei.
 - Kein Klartext-Passwort in DB oder Logs.
+- Alles, was zum Wiederanlaufen nötig ist, liegt in `appdata`.
 
 ---
 
-## 3. Sicherheit
+## 4. Sicherheit
 
 ### IMAP-Zugangsdaten
 - AES-256-GCM; Key aus `secrets.key` (auto-generiert, `0600`, PUID/PGID).
-- Optional zusätzlich mit **Master-Passwort** (Argon2id) umhüllt
-  (dann muss beim Start entsperrt werden – schlecht für Unattended).
+- Key + DB liegen beide im appdata → ein appdata-Backup genügt.
 - Passwörter werden nie an die UI zurückgegeben, nur „gesetzt/ersetzen“.
+- Optionales Master-Passwort als zusätzliche Hülle: **später**.
 
 ### Web-UI
 - Ersteinrichtung: Admin-Name, Passwort, TOTP-QR + Recovery-Codes.
-- Login: Passwort → TOTP (Pflicht, wenn eingerichtet).
-- Sessions: HttpOnly, `SameSite=Strict`, nur `Secure` hinter TLS,
-  feste kurze Lebensdauer + „Logout überall“.
+- Login: Passwort → TOTP (Pflicht).
+- Sessions: HttpOnly, `SameSite=Strict`, server-seitig, ID-Rotation
+  beim Login; `Secure` automatisch hinter TLS (`X-Forwarded-Proto`).
 - CSRF-Token für alle schreibenden Requests.
 - Rate-Limit + Lockout nach Fehlversuchen.
 - Security-Header inkl. strikter CSP (keine externen CDNs).
-- UI gedacht für LAN/VPN; TLS über vorhandenen Reverse Proxy
-  (z. B. SWAG/NPM/Traefik) – Beispiel-Labels werden mitgeliefert.
+- **Kein Mail-Viewer** → kein HTML-Rendering fremder Mails im Browser.
+- Nur LAN/VPN; TLS später über vorhandenen Reverse Proxy.
 
 ### Sync-Sicherheit
-- **Default: Pull-only.** Der Server wird beim reinen Sync nie verändert
-  (keine Löschungen, keine Flag-Änderungen).
+- **Pull-only.** Keine Löschungen, keine Flag-Änderungen am Server.
 - Schreibende Aktionen nur explizit: Import, Export, **Transfer**
   (APPEND in Zielkonto) – jeweils mit Vorschau/Dry-Run und Log.
+- Löscht eine Mail serverseitig, bleibt das lokale Archiv erhalten.
 
 ---
 
-## 4. Funktionen
+## 5. Funktionen
 
 ### Konten & Sync
-- Mehrere IMAP-Konten (Host, Port, TLS, Benutzer, Passwort, optional
-  OAuth später).
+- Mehrere IMAP-Konten (Host, Port, Implicit TLS / STARTTLS, Benutzer,
+  Passwort).
 - Verbindungstest vor dem Speichern.
 - Ordnerauswahl (alle / nur INBOX / Include-/Exclude-Liste).
-- Sync-Intervall pro Konto + global, manueller „Jetzt syncen“-Button.
-- Inkrementell über UIDVALIDITY/UID; erkennt neue Mails, verschiebt/
-  löscht lokal nichts automatisch.
+- Sync-Intervall pro Konto + global, manueller „Sync now“-Button.
+- Inkrementell über UIDVALIDITY/UID; erkennt neue Mails.
 - Sync-Log mit Fortschritt, Dauer, Fehlern, Anzahl neuer Mails.
+- Parallele Syncs begrenzt (Default 2), pro Konto nie parallel.
 
-### Mail-UI
-- Konten-/Ordnerbaum, Liste mit Suche/Filter (Absender, Betreff, Datum).
-- Mail-Viewer (HTML in Sandbox, Remote-Inhalte standardmäßig blockiert),
-  Anhänge herunterladen.
+### Mail-Metadaten (kein Viewer)
+- Ordnerbaum, Liste mit Suche/Filter (Absender, Betreff, Datum),
+  Pagination.
+- Kein Mailinhalt, keine Anhänge in der UI.
 - Speicher-/Statistik-Anzeige pro Konto.
+- Optional: Roh-Mail-Download als `.eml` (ohne Anzeige) für Export.
 
 ### Import / Export / Transfer
-- **Export:** einzelne Mail (.eml), Ordner als `.mbox`/`.zip`,
-  ganzes Konto als `.zip`.
+- **Export:** Ordner/Konto als `.mbox`/`.zip`, einzelne `.eml`.
 - **Import:** `.eml`/`.mbox` in lokales Konto/Ordner.
-- **Transfer:** lokal archivierte Mails in ein anderes IMAP-Konto
-  bzw. einen Zielordner pushen (IMAP APPEND), mit:
-  - Dedupe über `Message-ID` (+ Hash-Fallback),
+- **Transfer:** lokal archivierte Mails per IMAP APPEND in ein anderes
+  Konto/einen Zielordner pushen, mit:
+  - Dedupe über `Message-ID` (+ SHA-256-Fallback),
   - Dry-Run/Vorschau, Auswahl nach Konto/Ordner/Zeitraum,
   - Fortschrittsanzeige und Ergebnisprotokoll.
 
 ---
 
-## 5. Unraid-Spezifikationen
+## 6. Unraid-Spezifikationen
 
 - Pfad: `/mnt/user/appdata/imap-sync` → Container `/data`
-- Env: `PUID`, `PGID`, `UMASK`, `TZ`, `PORT`
+- Env: `PUID`, `PGID`, `UMASK`, `TZ`, `PORT`, `DATA_DIR`
 - Port: `8080`
 - `restart: unless-stopped`
 - Healthcheck `/healthz`
-- Entrypoint dropped Rechte auf PUID/PGID (kein Root im App-Prozess)
+- Entrypoint setzt Rechte auf PUID/PGID (App läuft nicht als Root)
 - Optional: `unraid/imap-sync.xml` Template für den Docker-Tab
-- Compose-Beispiel + `.env.example`
+- Compose + `.env.example`
 
 ---
 
-## 6. Meilensteine
+## 7. Meilensteine
 
-1. **Fundament:** Repo, Go-Projekt, Config, DB-Migrationen, Dockerfile,
-   Compose, `.env.example`.
+1. **Fundament:** Go-Projekt, Config, DB-Migrationen, Dockerfile,
+   Compose, `.env.example`, Healthcheck.
 2. **Auth:** Setup-Wizard, Login, TOTP, Recovery-Codes, Sessions, CSRF,
    Rate-Limit.
 3. **Konten:** CRUD, Credential-Verschlüsselung, Verbindungstest,
    Ordnerliste.
 4. **Sync:** Engine, Scheduler, Fortschritt/Logs, Maildir-Ablage,
    SQLite-Index, UI.
-5. **Mail-UI:** Liste, Suche, Viewer, Anhänge.
+5. **Mail-Metadaten:** Liste, Suche, Filter, Statistiken.
 6. **Import/Export/Transfer:** EML/MBOX/ZIP + IMAP-APPEND mit Dedupe.
 7. **Härtung:** Unraid-Template, Doku, Tests, Backup-Hinweise.
 
 ---
 
-## 7. Offene Entscheidungen
+## 8. UI-Seiten (Entwurf)
 
-Siehe die Fragen im Chat – u. a. Sync-Richtung, Verschlüsselungsmodell,
-UI-Stack und Sprache.
+- `/setup` – Ersteinrichtung inkl. QR-Code + Recovery-Codes
+- `/login`, `/login/2fa`
+- `/` – Dashboard: Konten-Karten, letzter Sync, „Sync now“
+- `/accounts` – Liste + „Add account“
+- `/accounts/:id` – Einstellungen, Ordnerauswahl, Test, Sync-Log
+- `/messages` – Metadaten-Suche (kein Inhalt)
+- `/transfer` – Quelle/Ziel wählen, Dry-Run, Start
+- `/import`, `/export`
+- `/settings` – Passwort ändern, 2FA neu einrichten, Sessions, Logs
+
+Design: dunkles, ruhiges Dashboard, Sidebar, Karten, klare Tabellen,
+HTMX für Teil-Updates ohne Full-Page-Reload.

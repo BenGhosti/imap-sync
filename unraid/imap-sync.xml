@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>imap-sync</Name>
+  <Repository>ghcr.io/benghosti/imap-sync:latest</Repository>
+  <Registry>https://github.com/BenGhosti/imap-sync/pkgs/container/imap-sync</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/BenGhosti/imap-sync/issues</Support>
+  <Project>https://github.com/BenGhosti/imap-sync</Project>
+  <Overview>Pull-only IMAP archive for multiple mailboxes. Stores mail as Maildir in appdata, keeps a SQLite metadata index, and provides a small password + TOTP protected web UI for accounts, sync runs, search and transfer/export. Source mailboxes are never modified by a sync.</Overview>
+  <Category>Tools: Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/BenGhosti/imap-sync/main/unraid/imap-sync.xml</TemplateURL>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled></DateInstalled>
+  <DonateText/>
+  <DonateLink/>
+  <Description>imap-sync archives several IMAP accounts into /mnt/user/appdata/imap-sync. Credentials are sealed with AES-256-GCM using a key stored in the same appdata folder, so a normal appdata backup contains everything needed to restore. The UI is protected by an admin password and TOTP two-factor authentication. Intended for LAN or VPN access.</Description>
+
+  <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp"
+          Description="Port for the web interface." Type="Port" Display="always"
+          Required="true" Mask="false">8080</Config>
+
+  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/imap-sync" Mode="rw"
+          Description="Archive, database and keys. Back this folder up."
+          Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/imap-sync</Config>
+
+  <Config Name="PUID" Target="PUID" Default="99" Mode=""
+          Description="Owner user id for files in appdata." Type="Variable"
+          Display="advanced" Required="false" Mask="false">99</Config>
+
+  <Config Name="PGID" Target="PGID" Default="100" Mode=""
+          Description="Owner group id for files in appdata." Type="Variable"
+          Display="advanced" Required="false" Mask="false">100</Config>
+
+  <Config Name="UMASK" Target="UMASK" Default="002" Mode=""
+          Description="File creation mask." Type="Variable"
+          Display="advanced" Required="false" Mask="false">002</Config>
+
+  <Config Name="TZ" Target="TZ" Default="Europe/Berlin" Mode=""
+          Description="Container time zone." Type="Variable"
+          Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+
+  <Config Name="TRUST_PROXY" Target="TRUST_PROXY" Default="0" Mode=""
+          Description="Set to 1 only behind a TLS reverse proxy." Type="Variable"
+          Display="advanced" Required="false" Mask="false">0</Config>
+
+  <Config Name="SYNC_CONCURRENCY" Target="SYNC_CONCURRENCY" Default="2" Mode=""
+          Description="How many accounts may sync at the same time (1-8)." Type="Variable"
+          Display="advanced" Required="false" Mask="false">2</Config>
+</Container>

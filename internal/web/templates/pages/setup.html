@@ -1,0 +1,43 @@
+{{define "content"}}
+<div class="auth-head">
+  <div class="eyebrow">First run</div>
+  <h2>Create your admin account</h2>
+  <p class="sub">One account protects the whole archive. You will add a TOTP authenticator in the next step.</p>
+</div>
+
+<div class="steps" aria-label="Setup progress">
+  <div class="step active"><b>1</b><span>Account</span></div>
+  <div class="step"><b>2</b><span>2FA</span></div>
+  <div class="step"><b>3</b><span>Recovery</span></div>
+</div>
+
+{{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+
+<form method="post" action="/setup" class="stack" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+  <label class="field">
+    <span class="label">Username</span>
+    <input class="input" type="text" name="username" {{if .Data}}value="{{.Data}}"{{end}}
+           autocomplete="username" minlength="3" maxlength="32" required autofocus>
+    <span class="hint">3–32 characters: letters, digits, dot, dash, underscore.</span>
+  </label>
+
+  <label class="field">
+    <span class="label">Password</span>
+    <div class="input-wrap">
+      <input class="input" type="password" name="password" id="password"
+             autocomplete="new-password" minlength="10" required>
+      <button class="input-action" type="button" data-toggle-password="#password" aria-label="Show password">Show</button>
+    </div>
+    <span class="hint">At least 10 characters. Use a password manager.</span>
+  </label>
+
+  <label class="field">
+    <span class="label">Confirm password</span>
+    <input class="input" type="password" name="confirm" autocomplete="new-password" minlength="10" required>
+  </label>
+
+  <button class="btn btn-primary btn-block" type="submit">Continue</button>
+</form>
+{{end}}

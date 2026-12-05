@@ -1,0 +1,35 @@
+{{define "content"}}
+<div class="auth-head">
+  <div class="eyebrow">Sign in</div>
+  <h2>Welcome back</h2>
+  <p class="sub">Manage accounts, sync runs and your local mail archive.</p>
+</div>
+
+{{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+
+<form method="post" action="/login" class="stack" autocomplete="on">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+  <label class="field">
+    <span class="label">Username</span>
+    <input class="input" type="text" name="username" {{if .Data}}value="{{.Data}}"{{end}}
+           autocomplete="username" required autofocus>
+  </label>
+
+  <label class="field">
+    <span class="label">Password</span>
+    <div class="input-wrap">
+      <input class="input" type="password" name="password" id="password"
+             autocomplete="current-password" required>
+      <button class="input-action" type="button" data-toggle-password="#password" aria-label="Show password">Show</button>
+    </div>
+  </label>
+
+  <button class="btn btn-primary btn-block" type="submit">Continue</button>
+</form>
+
+<div class="auth-note">
+  {{template "icon-shield"}}
+  <span>Password + TOTP. No third-party scripts, no external CDNs.</span>
+</div>
+{{end}}

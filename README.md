@@ -1,19 +1,56 @@
 # imap-sync
 
-Self-hosted IMAP-Archiv, Sync und Import/Export für **Unraid**.
+Self-hosted, pull-only IMAP archive for **Unraid**: multiple mailboxes, a
+small and quiet web UI, encrypted credentials, local Maildir storage and
+transfer/export tools.
 
-Ein Container, eine kleine Web-UI, mehrere IMAP-Konten, sichere
-Zugangsdaten, lokal gespeicherte Mails und Transfer zwischen Postfächern.
+```
+┌──────────────────────────────────────────────────────────────┐
+│  one container · Go + HTMX + SQLite + Maildir · port 8080    │
+│  /mnt/user/appdata/imap-sync  →  /data                       │
+└──────────────────────────────────────────────────────────────┘
+```
 
-> Status: Konzept / in Arbeit. Die Architektur und die offenen
-> Entscheidungen stehen in [`docs/CONCEPT.md`](docs/CONCEPT.md).
+> **Status:** foundation + authentication are working (setup wizard, login,
+> TOTP, recovery codes, sessions, CSRF, Docker/Unraid scaffolding). Account
+> management, the sync engine and import/export are the next milestones.
+> Decisions and architecture: [`docs/CONCEPT.md`](docs/CONCEPT.md).
 
-## Schnellstart (geplant)
+## What it will do
+
+- Archive **several IMAP accounts** (password auth) into local Maildir.
+- **Pull-only**: a sync never deletes, moves or flags anything on the server.
+- Encrypt IMAP usernames/passwords with **AES-256-GCM**; the key lives in
+  `appdata`, so an appdata backup is a complete backup.
+- Web UI protected by **admin password + TOTP** (authenticator app),
+  server-side sessions, CSRF tokens, rate limiting and strict headers.
+- Browse message **metadata** (no HTML mail rendering), search with FTS5.
+- **Transfer** archived mail into another IMAP account, plus **EML/MBOX/ZIP**
+  import and export.
+- Small, dependency-free UI; no external CDNs, no tracking.
+
+## Quick start (Unraid / Docker Compose)
+
+```bash
+cp .env.example .env
+# edit APPDATA_DIR, TZ, PUID/PGID if needed
+docker compose up -d
+```
+
+Then open `http://<unraid-ip>:8080` and complete the first-run wizard:
+
+1. create the admin account,
+2. scan the TOTP QR code,
+3. save the recovery codes.
+
+The Unraid Docker template is in [`unraid/imap-sync.xml`](unraid/imap-sync.xml).
+
+### Compose without `.env`
 
 ```yaml
 services:
   imap-sync:
-    image: ghcr.io/OWNER/imap-sync:latest
+    image: ghcr.io/benghosti/imap-sync:latest
     container_name: imap-sync
     restart: unless-stopped
     ports:
@@ -27,5 +64,57 @@ services:
       - /mnt/user/appdata/imap-sync:/data
 ```
 
-Beim ersten Start öffnet man `http://<unraid-ip>:8080`, legt den
-Admin-Account an und richtet die 2FA ein.
+## Data layout
+
+```
+/mnt/user/appdata/imap-sync/
+├── imapsync.db          SQLite: users, accounts, folders, message index, logs
+├── secrets.key          AES-256 key for IMAP credentials (0600)
+├── accounts/<slug>/mail/<folder>/   Maildir (cur/new/tmp)
+├── import/              temporary uploads
+├── export/              temporary exports
+└── logs/imap-sync.log
+```
+
+Back up the whole `appdata/imap-sync` folder. For a consistent SQLite copy,
+stop the container first (or snapshot the filesystem). Maildir files are
+append-only and safe to copy, but the database uses WAL.
+
+## Security model
+
+- **HTTP is LAN-only.** The container does not terminate TLS. Use a VPN for
+  remote access, or put a TLS reverse proxy in front and set `TRUST_PROXY=1`.
+- IMAP passwords are sealed at rest and never returned to the browser.
+- Admin login requires password **and** TOTP. Recovery codes are shown once.
+- No mail bodies are rendered in the browser; no remote content is loaded.
+- Sessions are server-side, rotated after 2FA, and expire after 12 hours.
+
+## Development
+
+Requirements: Go 1.27+.
+
+```bash
+# Linux/macOS
+DATA_DIR=$PWD/.dev-data PORT=8080 go run ./cmd/imap-sync
+
+# Windows PowerShell
+$env:DATA_DIR="$PWD\.dev-data"; $env:PORT="8080"; go run ./cmd/imap-sync
+```
+
+Open <http://localhost:8080>. The first visit redirects to `/setup`.
+
+```bash
+gofmt -w cmd internal
+go build ./...
+go vet ./...
+```
+
+## Roadmap
+
+1. ~~Foundation, config, DB, Docker/Unraid scaffolding~~
+2. ~~Setup wizard, login, TOTP, recovery codes, sessions, CSRF~~
+3. Account CRUD, encrypted credentials, connection test, folder selection
+4. Sync engine, scheduler, progress/logs, Maildir + SQLite index
+5. Message metadata search and stats
+6. Import / export / transfer with dedupe
+7. Hardening, tests, backup docs

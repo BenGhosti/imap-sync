@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="auth-head">
+  <div class="eyebrow">Step 3 of 3</div>
+  <h2>Save your recovery codes</h2>
+  <p class="sub">Each code can be used once instead of the authenticator code. Store them somewhere safe — they are shown only this once.</p>
+</div>
+
+<div class="recovery-box" data-codes>
+  {{range .Data.Codes}}<code class="recovery-code">{{.}}</code>{{end}}
+</div>
+
+<div class="row gap-sm">
+  <button class="btn btn-ghost" type="button" data-copy-codes>Copy all codes</button>
+  <a class="btn btn-primary" href="/">I saved my codes — open dashboard</a>
+</div>
+
+<p class="hint warn-hint">Without an authenticator and without recovery codes you cannot sign in. There is no password reset by email.</p>
+
+<div class="steps">
+  <div class="step done"><b>✓</b><span>Account</span></div>
+  <div class="step done"><b>✓</b><span>2FA</span></div>
+  <div class="step active"><b>3</b><span>Recovery</span></div>
+</div>
+{{end}}
