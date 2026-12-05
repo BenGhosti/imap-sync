@@ -7,6 +7,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -50,6 +51,9 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	// The database holds password hashes, TOTP secrets (encrypted) and IMAP
+	// addresses. Keep it owner-only where the filesystem supports it.
+	_ = os.Chmod(path, 0o600)
 	return &Store{db: db}, nil
 }
 

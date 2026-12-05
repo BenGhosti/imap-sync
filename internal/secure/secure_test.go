@@ -2,6 +2,7 @@ package secure
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -85,5 +86,21 @@ func TestRecoveryCodes(t *testing.T) {
 	}
 	if VerifyRecoveryHash(key, "AAAA-BBBB-CCCC", hash) {
 		t.Fatal("wrong code verified")
+	}
+}
+
+func TestPasswordTooLong(t *testing.T) {
+	long := strings.Repeat("a", MaxPasswordBytes+1)
+	if _, err := HashPassword(long); !errors.Is(err, ErrPasswordTooLong) {
+		t.Fatalf("HashPassword(long) error = %v, want ErrPasswordTooLong", err)
+	}
+	hash, err := HashPasswordWithParams("short", Argon2Params{
+		Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := VerifyPassword(hash, long); err != nil || ok {
+		t.Fatalf("VerifyPassword(long) = %v, %v; want false, nil", ok, err)
 	}
 }

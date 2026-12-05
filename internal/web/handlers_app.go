@@ -103,6 +103,10 @@ func (s *Server) handlePasswordChange(w http.ResponseWriter, r *http.Request) {
 		s.redirectWithFlash(w, r, "/settings", "error", "New password must be at least 10 characters long.")
 		return
 	}
+	if len(next) > secure.MaxPasswordBytes {
+		s.redirectWithFlash(w, r, "/settings", "error", "New password is too long.")
+		return
+	}
 	if next != confirm {
 		s.redirectWithFlash(w, r, "/settings", "error", "New passwords do not match.")
 		return

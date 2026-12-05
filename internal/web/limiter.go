@@ -91,3 +91,24 @@ func (l *loginLimiter) sweepLocked() {
 		}
 	}
 }
+
+// checkLoginLimit enforces both the per-IP and the per-IP+username bucket.
+func (s *Server) checkLoginLimit(ipKey, userKey string) (bool, time.Duration) {
+	if ok, wait := s.limiter.Allow(userKey); !ok {
+		return false, wait
+	}
+	if ok, wait := s.ipLimiter.Allow(ipKey); !ok {
+		return false, wait
+	}
+	return true, 0
+}
+
+func (s *Server) failLogin(ipKey, userKey string) {
+	s.limiter.Fail(userKey)
+	s.ipLimiter.Fail(ipKey)
+}
+
+func (s *Server) resetLogin(ipKey, userKey string) {
+	s.limiter.Reset(userKey)
+	s.ipLimiter.Reset(ipKey)
+}

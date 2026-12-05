@@ -28,28 +28,33 @@ const (
 	maxLoginTries = 5
 	loginWindow   = 15 * time.Minute
 	lockoutTime   = 15 * time.Minute
+
+	maxRequestBodyBytes = 2 << 20 // 2 MiB
+	maxIPLoginTries     = 20
 )
 
 // Server holds all dependencies of the web layer.
 type Server struct {
-	cfg      config.Config
-	store    *store.Store
-	key      []byte
-	log      *slog.Logger
-	version  string
-	limiter  *loginLimiter
-	dummyPwd string
+	cfg       config.Config
+	store     *store.Store
+	key       []byte
+	log       *slog.Logger
+	version   string
+	limiter   *loginLimiter
+	ipLimiter *loginLimiter
+	dummyPwd  string
 }
 
 // New constructs the web server.
 func New(cfg config.Config, st *store.Store, key []byte, log *slog.Logger, version string) *Server {
 	s := &Server{
-		cfg:     cfg,
-		store:   st,
-		key:     key,
-		log:     log,
-		version: version,
-		limiter: newLoginLimiter(maxLoginTries, loginWindow, lockoutTime),
+		cfg:       cfg,
+		store:     st,
+		key:       key,
+		log:       log,
+		version:   version,
+		limiter:   newLoginLimiter(maxLoginTries, loginWindow, lockoutTime),
+		ipLimiter: newLoginLimiter(maxIPLoginTries, loginWindow, lockoutTime),
 	}
 	// Used to keep failed logins for unknown users roughly as expensive as
 	// failed logins for existing users.
@@ -88,7 +93,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /settings/sessions", s.handleLogoutOthers)
 
 	// Middleware order: recover outermost, then logging and hardening.
-	return s.recoverer(s.logRequests(s.securityHeaders(s.csrfCookie(s.auth(mux)))))
+	return s.recoverer(s.logRequests(s.securityHeaders(s.bodyLimit(s.csrfCookie(s.auth(mux))))))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

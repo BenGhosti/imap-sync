@@ -64,7 +64,14 @@ func (c *testClient) get(path string) (int, string, http.Header) {
 
 func (c *testClient) post(path string, form url.Values) (int, string, http.Header) {
 	c.t.Helper()
-	resp, err := c.c.PostForm(c.base+path, form)
+	req, err := http.NewRequest(http.MethodPost, c.base+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// Browsers send Origin on POST; exercise the same-origin check.
+	req.Header.Set("Origin", c.base)
+	resp, err := c.c.Do(req)
 	if err != nil {
 		c.t.Fatalf("POST %s: %v", path, err)
 	}
@@ -226,5 +233,49 @@ func TestCSRFRequired(t *testing.T) {
 	})
 	if status != http.StatusForbidden {
 		t.Fatalf("POST /setup without CSRF = %d, want 403", status)
+	}
+}
+
+func TestForeignOriginRejected(t *testing.T) {
+	cfg := config.Config{DataDir: t.TempDir(), SyncConcurrency: 1}
+	if err := cfg.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	key, err := secure.LoadOrCreateKey(cfg.SecretsKeyPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ts := httptest.NewServer(web.New(cfg, st, key, logger, "test").Handler())
+	t.Cleanup(ts.Close)
+
+	c := newTestClient(t, ts.URL)
+	_, body, _ := c.get("/setup")
+	csrf := match(t, csrfRe, body, "setup csrf")
+
+	form := url.Values{
+		"_csrf":    {csrf},
+		"username": {"admin"},
+		"password": {testPassword},
+		"confirm":  {testPassword},
+	}
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/setup", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "https://evil.example")
+	resp, err := c.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign Origin POST = %d, want 403", resp.StatusCode)
 	}
 }

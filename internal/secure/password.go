@@ -31,6 +31,13 @@ var DefaultArgon2Params = Argon2Params{
 	KeyLength:   32,
 }
 
+// MaxPasswordBytes bounds the input to Argon2 so a huge request body cannot
+// turn a login attempt into a CPU/memory amplifier.
+const MaxPasswordBytes = 1024
+
+// ErrPasswordTooLong is returned when a password exceeds MaxPasswordBytes.
+var ErrPasswordTooLong = errors.New("password too long")
+
 // HashPassword hashes a plaintext password with Argon2id and returns a
 // PHC-formatted string safe for storage.
 func HashPassword(password string) (string, error) {
@@ -41,6 +48,9 @@ func HashPassword(password string) (string, error) {
 func HashPasswordWithParams(password string, p Argon2Params) (string, error) {
 	if password == "" {
 		return "", errors.New("password must not be empty")
+	}
+	if len(password) > MaxPasswordBytes {
+		return "", ErrPasswordTooLong
 	}
 	salt := make([]byte, p.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
@@ -56,6 +66,9 @@ func HashPasswordWithParams(password string, p Argon2Params) (string, error) {
 
 // VerifyPassword checks password against a PHC-formatted Argon2id hash.
 func VerifyPassword(encoded, password string) (bool, error) {
+	if len(password) > MaxPasswordBytes {
+		return false, nil
+	}
 	p, salt, want, err := parseArgon2(encoded)
 	if err != nil {
 		return false, err

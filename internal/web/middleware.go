@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -92,10 +93,27 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("X-Robots-Tag", "noindex, nofollow")
+		if s.isHTTPS(r) {
+			// Only meaningful (and only safe) when the browser actually uses TLS.
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		if strings.HasPrefix(r.URL.Path, "/static/") {
 			h.Set("Cache-Control", "public, max-age=86400")
 		} else {
 			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// bodyLimit caps request bodies. Forms are small; file uploads will get their
+// own, larger limit when the import/export milestone lands.
+func (s *Server) bodyLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -189,6 +207,12 @@ func (s *Server) auth(next http.Handler) http.Handler {
 				http.Error(w, "invalid or missing CSRF token", http.StatusForbidden)
 				return
 			}
+			// Defense in depth: browsers send Origin on cross-site POSTs. If it
+			// is present it must match the host we are serving.
+			if origin := r.Header.Get("Origin"); origin != "" && !s.sameOrigin(r, origin) {
+				http.Error(w, "cross-origin request rejected", http.StatusForbidden)
+				return
+			}
 		}
 
 		if userCount == 0 {
@@ -276,6 +300,27 @@ func (s *Server) isHTTPS(r *http.Request) bool {
 	}
 	if s.cfg.TrustProxy {
 		return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	}
+	return false
+}
+
+// sameOrigin compares the Origin header host with the request host. When a
+// trusted proxy is configured, X-Forwarded-Host is accepted as well.
+func (s *Server) sameOrigin(r *http.Request, origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	if s.cfg.TrustProxy {
+		if xfh := r.Header.Get("X-Forwarded-Host"); xfh != "" {
+			host := strings.TrimSpace(strings.Split(xfh, ",")[0])
+			if strings.EqualFold(u.Host, host) {
+				return true
+			}
+		}
 	}
 	return false
 }

@@ -1,56 +1,55 @@
 # Backup & Restore
 
-Alles, was imap-sync zum Wiederanlaufen braucht, liegt in **einem** Ordner:
+Everything imap-sync needs to start again lives in **one** folder:
 
 ```
 /mnt/user/appdata/imap-sync/
 ├── imapsync.db
 ├── secrets.key
 ├── accounts/
-├── import/        (temporär)
-├── export/        (temporär)
-└── logs/          (nicht kritisch)
+├── import/        (temporary)
+├── export/        (temporary)
+└── logs/          (not critical)
 ```
 
-Ein Backup dieses Ordners enthält also Konten, verschlüsselte IMAP-Zugänge,
-den Schlüssel, den Mail-Index und die Mails selbst.
+A backup of this folder contains the accounts, encrypted IMAP credentials, the
+key, the metadata index and the mail files themselves.
 
-## Was passiert, wenn etwas fehlt?
+## What happens if something is missing?
 
-| Datei | Verlust bedeutet |
+| File | Consequence |
 |---|---|
-| `accounts/` | Mails sind weg (Maildir). Aus einem älteren Backup wiederherstellbar. |
-| `imapsync.db` | Index, Konten, Sync-Stände weg. Mails liegen weiterhin als Maildir vor, die UI kennt sie aber nicht mehr. |
-| `secrets.key` | IMAP-Passwörter in der DB sind nicht mehr entschlüsselbar. Mails bleiben lesbar, Konten müssen neu angelegt werden. |
-| `export/`, `import/` | unkritisch, temporär |
+| `accounts/` | Mail is gone (Maildir). Restore from an older backup. |
+| `imapsync.db` | Index, accounts and sync state are gone. Mail remains on disk, but the UI no longer knows it. |
+| `secrets.key` | Stored IMAP passwords can no longer be decrypted. Mail remains readable; accounts must be recreated. |
+| `export/`, `import/` | Not critical, temporary. |
 
-`secrets.key` **getrennt** vom Rest zu sichern ist gefährlich: ohne Key sind
-die Zugangsdaten verloren. Am einfachsten sichert man den kompletten Ordner
-inklusive Key an einen sicheren Ort.
+Storing `secrets.key` separately from the rest is dangerous: without the key
+the credentials are lost. Back up the complete folder, including the key, to a
+safe location.
 
-## Empfohlene Strategie (Unraid)
+## Recommended strategy (Unraid)
 
-1. **Lokal:** Unraid-„Appdata Backup“-Plugin oder ein eigenes Skript.
-   Für eine konsistente SQLite-Kopie den Container kurz stoppen:
+1. **Local:** the Unraid appdata backup plugin or a small script. For a
+   consistent SQLite copy, stop the container briefly:
    ```bash
    docker stop imap-sync
    rsync -a /mnt/user/appdata/imap-sync/ /mnt/user/backup/imap-sync/
    docker start imap-sync
    ```
-   Die Maildir-Dateien sind append-only und auch im laufenden Betrieb
-   kopierbar; nur die DB sollte nicht mitten in einer Transaktion kopiert
-   werden.
+   Maildir files are append-only and safe to copy while running; only the
+   database should not be copied mid-transaction.
 
-2. **Offsite:** verschlüsselt mit restic/borg auf ein NAS oder in die Cloud.
-   Den restic-/borg-Key **nicht** auf demselben Unraid-Server aufbewahren.
+2. **Offsite:** encrypted with restic or borg to another NAS or cloud target.
+   Keep the restic/borg key **off** the Unraid server.
    ```bash
    restic -r sftp:backup-host:/imap-sync backup /mnt/user/appdata/imap-sync
    ```
 
-3. **3-2-1:** drei Kopien, zwei Medien, eine außer Haus.
+3. **3-2-1:** three copies, two media, one offsite.
 
-4. **Restore testen:** mindestens einmal im Jahr einen Ordner
-   wiederherstellen und den Container damit starten.
+4. **Test restores:** restore a folder at least once a year and start the
+   container from it.
 
 ## Restore
 
@@ -58,15 +57,15 @@ inklusive Key an einen sicheren Ort.
 docker stop imap-sync
 mv /mnt/user/appdata/imap-sync /mnt/user/appdata/imap-sync.old
 rsync -a /mnt/user/backup/imap-sync/ /mnt/user/appdata/imap-sync/
-chown -R 99:100 /mnt/user/appdata/imap-sync   # PUID/PGID anpassen
+chown -R 99:100 /mnt/user/appdata/imap-sync   # adjust PUID/PGID
 docker start imap-sync
 ```
 
-Danach im Browser anmelden. Der Admin-Account, die 2FA-Einstellungen und die
-Sessions kommen aus der DB mit.
+Sign in again in the browser. The admin account, 2FA settings and sessions come
+from the database.
 
-## Geplante Ergänzung
+## Planned addition
 
-Ein `imap-sync backup`-Kommando (SQLite `VACUUM INTO` + optional ZIP der
-Maildirs) ist für einen späteren Meilenstein vorgesehen, damit man die DB
-auch im laufenden Betrieb konsistent sichern kann.
+An `imap-sync backup` command (SQLite `VACUUM INTO` plus an optional ZIP of the
+Maildirs) is planned so the database can be copied consistently while the
+container is running.

@@ -13,6 +13,10 @@ import (
 // ErrNotFound is returned when a requested record does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrAlreadySetup is returned when an admin account already exists. The app is
+// single-admin by design.
+var ErrAlreadySetup = errors.New("already set up")
+
 // User is the single admin account of the application.
 type User struct {
 	ID            int64
@@ -44,10 +48,18 @@ func (s *Store) CreateUser(ctx context.Context, username, passwordHash string, t
 	now := nowUnix()
 	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO users(username, password_hash, totp_secret_enc, totp_enabled, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		 SELECT ?, ?, ?, ?, ?, ?
+		 WHERE NOT EXISTS (SELECT 1 FROM users)`,
 		username, passwordHash, totpSecretEnc, boolInt(totpEnabled), now, now)
 	if err != nil {
 		return nil, fmt.Errorf("insert user: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, ErrAlreadySetup
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
@@ -172,6 +184,23 @@ func (s *Store) CountUnusedRecoveryCodes(ctx context.Context, userID int64) (int
 	err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(1) FROM recovery_codes WHERE user_id = ? AND used_at IS NULL`, userID).Scan(&n)
 	return n, err
+}
+
+// ConsumeTOTPStep atomically records a TOTP time step. It returns false when
+// the step was already used or is older than the last accepted step, which
+// prevents replaying a code within its validity window.
+func (s *Store) ConsumeTOTPStep(ctx context.Context, userID, step int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET totp_last_step = ? WHERE id = ? AND totp_last_step < ?`,
+		step, userID, step)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func boolInt(v bool) int {

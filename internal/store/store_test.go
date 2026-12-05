@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -99,5 +100,41 @@ func TestAccountsAndStats(t *testing.T) {
 	acc, err = st.AccountByID(ctx, id)
 	if err != nil || acc != nil {
 		t.Fatalf("account still present: %+v, %v", acc, err)
+	}
+}
+
+func TestSingleAdmin(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	if _, err := st.CreateUser(ctx, "admin", "$argon2id$dummy", []byte("sealed"), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateUser(ctx, "second", "$argon2id$dummy", []byte("sealed"), true); !errors.Is(err, ErrAlreadySetup) {
+		t.Fatalf("second CreateUser error = %v, want ErrAlreadySetup", err)
+	}
+}
+
+func TestConsumeTOTPStep(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	user, err := st.CreateUser(ctx, "admin", "$argon2id$dummy", []byte("sealed"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ok, err := st.ConsumeTOTPStep(ctx, user.ID, 100)
+	if err != nil || !ok {
+		t.Fatalf("first step = %v, %v; want true", ok, err)
+	}
+	if ok, err = st.ConsumeTOTPStep(ctx, user.ID, 100); err != nil || ok {
+		t.Fatalf("replayed step = %v, %v; want false", ok, err)
+	}
+	if ok, err = st.ConsumeTOTPStep(ctx, user.ID, 99); err != nil || ok {
+		t.Fatalf("older step = %v, %v; want false", ok, err)
+	}
+	if ok, err = st.ConsumeTOTPStep(ctx, user.ID, 101); err != nil || !ok {
+		t.Fatalf("next step = %v, %v; want true", ok, err)
 	}
 }

@@ -1,48 +1,70 @@
 # imap-sync
 
-Self-hosted, pull-only IMAP archive for **Unraid**: multiple mailboxes, a
-small and quiet web UI, encrypted credentials, local Maildir storage and
-transfer/export tools.
+[![CI](https://github.com/BenGhosti/imap-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/BenGhosti/imap-sync/actions/workflows/ci.yml)
+[![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8.svg)](https://go.dev)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  one container · Go + HTMX + SQLite + Maildir · port 8080    │
-│  /mnt/user/appdata/imap-sync  →  /data                       │
-└──────────────────────────────────────────────────────────────┘
-```
+**Pull-only IMAP archive for Unraid and Docker.** Multiple mailboxes, local
+Maildir storage, encrypted credentials, and a small self-hosted web UI
+protected by a password and an authenticator app.
 
-> **Status:** foundation + authentication are working (setup wizard, login,
-> TOTP, recovery codes, sessions, CSRF, Docker/Unraid scaffolding). Account
-> management, the sync engine and import/export are the next milestones.
-> Decisions and architecture: [`docs/CONCEPT.md`](docs/CONCEPT.md).
+> **Status: v0.1.0 pre-release.** The foundation, first-run setup, login and
+> TOTP are working. Account management, the sync engine and import/export are
+> the next milestones. See [Roadmap](#roadmap).
 
-## What it will do
+## Why
 
-- Archive **several IMAP accounts** (password auth) into local Maildir.
-- **Pull-only**: a sync never deletes, moves or flags anything on the server.
-- Encrypt IMAP usernames/passwords with **AES-256-GCM**; the key lives in
-  `appdata`, so an appdata backup is a complete backup.
-- Web UI protected by **admin password + TOTP** (authenticator app),
-  server-side sessions, CSRF tokens, rate limiting and strict headers.
-- Browse message **metadata** (no HTML mail rendering), search with FTS5.
-- **Transfer** archived mail into another IMAP account, plus **EML/MBOX/ZIP**
-  import and export. Selection is by account, folder and date range — no mail
-  content is rendered in the browser.
-- Small, dependency-free UI; no external CDNs, no tracking.
+Most IMAP backup tools are either a one-shot script or a full mail server.
+imap-sync is a single container that keeps a quiet, local archive:
 
-## Quick start (Unraid / Docker Compose)
+- **Pull-only.** A sync never deletes, moves or flags anything on the server.
+- **Local ownership.** Mail is stored as Maildir in `appdata`; one file per
+  message, easy to copy, easy to restore.
+- **Small surface.** No mail viewer, no HTML rendering, no external CDNs.
+- **Home-server friendly.** Runs as PUID/PGID on Unraid, one SQLite database,
+  one static Go binary, no sidecars.
+
+## Features
+
+Working in v0.1.0:
+
+- First-run wizard: admin account, TOTP QR code, one-time recovery codes.
+- Login with password + TOTP, server-side sessions, rotation after 2FA.
+- Argon2id password hashing, AES-256-GCM credential sealing, CSRF protection,
+  login rate limiting, strict security headers.
+- Responsive, dependency-free web UI (Go templates + HTMX).
+- SQLite schema for accounts, folders, messages, sync runs and jobs.
+- Docker image and Compose file tuned for Unraid (`PUID`/`PGID`, `UMASK`,
+  `/mnt/user/appdata/imap-sync`).
+- Backup and restore documentation.
+
+Planned:
+
+- Account CRUD with connection test and folder checkboxes.
+- Incremental IMAP sync into Maildir with progress and logs.
+- Dashboard statistics and metadata index.
+- Transfer to another IMAP account, EML/MBOX/ZIP import and export.
+
+## Quick start
+
+Requirements: Docker with the Compose plugin.
 
 ```bash
+git clone https://github.com/BenGhosti/imap-sync.git
+cd imap-sync
 cp .env.example .env
 # edit APPDATA_DIR, TZ, PUID/PGID if needed
 docker compose up -d --build
 ```
 
-Then open `http://<unraid-ip>:8080` and complete the first-run wizard:
+Open `http://<host>:8080` and complete the first-run wizard:
 
 1. create the admin account,
-2. scan the TOTP QR code,
+2. scan the TOTP QR code with an authenticator app,
 3. save the recovery codes.
+
+The image is built locally (`imap-sync:local`); no container registry is
+required.
 
 ### Compose without `.env`
 
@@ -64,31 +86,58 @@ services:
       - /mnt/user/appdata/imap-sync:/data
 ```
 
+## Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `DATA_DIR` | `/data` | Container path for the archive, database and keys. |
+| `PORT` | `8080` | HTTP port inside the container. |
+| `PUID` | `99` | Owner user id for files in `appdata` (Unraid: `99` = `nobody`). |
+| `PGID` | `100` | Owner group id (Unraid: `100` = `users`). |
+| `UMASK` | `002` | File creation mask. |
+| `TZ` | `Europe/Berlin` | Container time zone. |
+| `TRUST_PROXY` | `0` | Set to `1` only behind a TLS reverse proxy. |
+| `SYNC_CONCURRENCY` | `2` | Accounts that may sync at the same time (1–8). |
+
+See [`.env.example`](.env.example) for the Compose variables.
+
 ## Data layout
 
 ```
 /mnt/user/appdata/imap-sync/
 ├── imapsync.db          SQLite: users, accounts, folders, message index, logs
 ├── secrets.key          AES-256 key for IMAP credentials (0600)
-├── accounts/<slug>/mail/<folder>/   Maildir (cur/new/tmp)
+├── accounts/<id>-<slug>/mail/<folder>/   Maildir (cur/new/tmp)
 ├── import/              temporary uploads
 ├── export/              temporary exports
 └── logs/imap-sync.log
 ```
 
-Back up the whole `appdata/imap-sync` folder. For a consistent SQLite copy,
-stop the container first (or snapshot the filesystem). Maildir files are
-append-only and safe to copy, but the database uses WAL.
-See [`docs/BACKUP.md`](docs/BACKUP.md) for restore steps and a 3-2-1 strategy.
+Back up the entire `appdata/imap-sync` folder. The key lives there on purpose:
+a normal appdata backup is a complete backup. See
+[docs/BACKUP.md](docs/BACKUP.md).
 
-## Security model
+## Security
 
 - **HTTP is LAN-only.** The container does not terminate TLS. Use a VPN for
   remote access, or put a TLS reverse proxy in front and set `TRUST_PROXY=1`.
-- IMAP passwords are sealed at rest and never returned to the browser.
-- Admin login requires password **and** TOTP. Recovery codes are shown once.
-- No mail bodies are rendered in the browser; no remote content is loaded.
-- Sessions are server-side, rotated after 2FA, and expire after 12 hours.
+- IMAP passwords are sealed with AES-256-GCM and never returned to the browser.
+- Admin login requires a password **and** TOTP. Recovery codes are shown once
+  and stored as keyed hashes.
+- No mail bodies or attachments are rendered in the browser; remote content is
+  never loaded.
+- Sessions are server-side, HttpOnly, `SameSite=Strict`, rotated after 2FA.
+- Request bodies, headers and login attempts are bounded.
+
+The full review, including accepted risks, is in
+[docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md). Please report vulnerabilities
+privately as described in [SECURITY.md](SECURITY.md).
+
+## Backup
+
+Use the Unraid appdata backup plugin, `rsync`, or restic/borg. For a consistent
+SQLite copy, stop the container first. Details and restore steps:
+[docs/BACKUP.md](docs/BACKUP.md).
 
 ## Development
 
@@ -108,14 +157,33 @@ Open <http://localhost:8080>. The first visit redirects to `/setup`.
 gofmt -w cmd internal
 go build ./...
 go vet ./...
+go test ./...
+```
+
+Build the container image locally:
+
+```bash
+docker build -t imap-sync:local .
 ```
 
 ## Roadmap
 
-1. ~~Foundation, config, DB, Docker/Unraid scaffolding~~
-2. ~~Setup wizard, login, TOTP, recovery codes, sessions, CSRF~~
-3. Account CRUD, encrypted credentials, connection test + folder checkboxes
-4. Sync engine, scheduler, progress/logs, Maildir + SQLite index
-5. Dashboard stats; transfer/export selection by account, folder and date
-6. Import / export / transfer with dedupe
-7. Hardening, tests, backup docs
+- [x] Foundation: config, SQLite migrations, Docker/Compose, healthcheck.
+- [x] Setup wizard, login, TOTP, recovery codes, sessions, CSRF.
+- [x] Security hardening and audit.
+- [ ] Account CRUD, encrypted credentials, connection test, folder checkboxes.
+- [ ] Incremental sync engine, scheduler, progress and logs.
+- [ ] Dashboard statistics; transfer/export selection by account, folder, date.
+- [ ] EML/MBOX/ZIP import and export with dedupe.
+- [ ] Hardening, tests, backup docs.
+
+## Documentation
+
+- [Design notes](docs/DESIGN.md)
+- [Security audit](docs/SECURITY-AUDIT.md)
+- [Backup & restore](docs/BACKUP.md)
+- [Changelog](CHANGELOG.md)
+
+## License
+
+MIT — see [LICENSE](LICENSE).

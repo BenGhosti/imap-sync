@@ -2,12 +2,13 @@ package web
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/png"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -74,6 +75,10 @@ func (s *Server) handleSetupPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if utf8.RuneCountInString(password) < 10 {
 		fail("Password must be at least 10 characters long.")
+		return
+	}
+	if len(password) > secure.MaxPasswordBytes {
+		fail("Password is too long.")
 		return
 	}
 	if password != confirm {
@@ -184,6 +189,10 @@ func (s *Server) handleSetup2FAPost(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.store.CreateUser(r.Context(), pending.Username, pending.PasswordHash, secretEnc, true)
 	if err != nil {
+		if errors.Is(err, store.ErrAlreadySetup) {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
 		s.serverError(w, r, err)
 		return
 	}
@@ -238,8 +247,9 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	password := r.PostFormValue("password")
 	ip := s.clientIP(r)
 	limitKey := strings.ToLower(ip + "|" + username)
+	ipKey := "ip:" + ip
 
-	if ok, wait := s.limiter.Allow(limitKey); !ok {
+	if ok, wait := s.checkLoginLimit(ipKey, limitKey); !ok {
 		w.WriteHeader(http.StatusTooManyRequests)
 		s.renderAuth(w, r, "login", PageData{
 			Title: "Sign in",
@@ -267,7 +277,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !valid {
-		s.limiter.Fail(limitKey)
+		s.failLogin(ipKey, limitKey)
 		time.Sleep(250 * time.Millisecond)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.renderAuth(w, r, "login", PageData{
@@ -277,7 +287,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	s.limiter.Reset(limitKey)
+	s.resetLogin(ipKey, limitKey)
 
 	if user.TOTPEnabled {
 		_, raw, err := s.store.CreateSession(r.Context(), user.ID, store.StageTOTP, totpStageTTL, ip, r.UserAgent())
@@ -337,7 +347,8 @@ func (s *Server) handleLogin2FAPost(w http.ResponseWriter, r *http.Request) {
 
 	ip := s.clientIP(r)
 	limitKey := strings.ToLower(ip + "|" + user.Username)
-	if ok, wait := s.limiter.Allow(limitKey); !ok {
+	ipKey := "ip:" + ip
+	if ok, wait := s.checkLoginLimit(ipKey, limitKey); !ok {
 		w.WriteHeader(http.StatusTooManyRequests)
 		s.renderAuth(w, r, "login_2fa", PageData{
 			Title: "Two-factor authentication",
@@ -364,11 +375,17 @@ func (s *Server) handleLogin2FAPost(w http.ResponseWriter, r *http.Request) {
 			s.serverError(w, r, err)
 			return
 		}
-		ok = validateTOTP(code, string(secret))
+		if step, valid := validateTOTPStep(code, string(secret), time.Now()); valid {
+			ok, err = s.store.ConsumeTOTPStep(r.Context(), user.ID, step)
+			if err != nil {
+				s.serverError(w, r, err)
+				return
+			}
+		}
 	}
 
 	if !ok {
-		s.limiter.Fail(limitKey)
+		s.failLogin(ipKey, limitKey)
 		time.Sleep(250 * time.Millisecond)
 		w.WriteHeader(http.StatusUnauthorized)
 		s.renderAuth(w, r, "login_2fa", PageData{
@@ -389,7 +406,7 @@ func (s *Server) handleLogin2FAPost(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("delete totp session", "err", err)
 	}
 	s.setSessionCookie(w, r, raw, sessionTTL)
-	s.limiter.Reset(limitKey)
+	s.resetLogin(ipKey, limitKey)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -431,6 +448,29 @@ func validateTOTP(code, secret string) bool {
 		Algorithm: otp.AlgorithmSHA1,
 	})
 	return err == nil && ok
+}
+
+// validateTOTPStep checks the current and previous 30-second window and
+// returns the matching time step. The step is stored after a successful login
+// so the same code cannot be replayed.
+func validateTOTPStep(code, secret string, now time.Time) (int64, bool) {
+	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
+	if len(code) != 6 {
+		return 0, false
+	}
+	current := now.Unix() / 30
+	opts := totp.ValidateOpts{
+		Period:    30,
+		Digits:    otp.DigitsSix,
+		Algorithm: otp.AlgorithmSHA1,
+	}
+	for _, step := range []int64{current, current - 1} {
+		expected, err := totp.GenerateCodeCustom(secret, time.Unix(step*30, 0).UTC(), opts)
+		if err == nil && subtle.ConstantTimeCompare([]byte(expected), []byte(code)) == 1 {
+			return step, true
+		}
+	}
+	return 0, false
 }
 
 func qrDataURI(otpURL string) (string, error) {
@@ -499,16 +539,4 @@ func (s *Server) readPendingSetup(r *http.Request) (*pendingSetup, bool) {
 
 func (s *Server) clearCookie(w http.ResponseWriter, name string) {
 	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", HttpOnly: true, MaxAge: -1})
-}
-
-// otpURL is kept for completeness when constructing an otpauth URL manually.
-func otpURL(issuer, account, secret string) string {
-	label := url.PathEscape(issuer + ":" + account)
-	q := url.Values{}
-	q.Set("secret", secret)
-	q.Set("issuer", issuer)
-	q.Set("algorithm", "SHA1")
-	q.Set("digits", "6")
-	q.Set("period", "30")
-	return "otpauth://totp/" + label + "?" + q.Encode()
 }
