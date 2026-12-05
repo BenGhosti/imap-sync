@@ -391,6 +391,11 @@ func (s *Server) popFlash(w http.ResponseWriter, r *http.Request) (kind, msg str
 }
 
 func (s *Server) redirectWithFlash(w http.ResponseWriter, r *http.Request, path, kind, msg string) {
+	// Only local dashboard paths are allowed.
+	if !strings.HasPrefix(path, "/") || strings.Contains(path, "://") {
+		path = "/"
+	}
 	s.setFlash(w, r, kind, msg)
+	// #nosec G710 -- path is a local, server-constructed route.
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }

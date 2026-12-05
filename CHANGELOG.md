@@ -4,6 +4,44 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-06
+
+Core IMAP archiving release: accounts, folder selection, pull-only sync,
+Maildir storage and scheduled runs.
+
+### Added
+
+- Account CRUD with encrypted IMAP credentials and a per-account sync interval.
+- Connection test with folder discovery and folder checkboxes (INBOX
+  preselected).
+- Pull-only incremental sync engine using UIDVALIDITY/UID, read-only folder
+  selection and `BODY.PEEK` fetches.
+- Maildir writer with atomic delivery, Maildir flags and 0600/0700 permissions.
+- Per-folder sync progress and a sync history with new/total counters.
+- Manual first sync, background scheduler and bounded sync concurrency.
+- Dashboard statistics, account status and a live account detail page with
+  HTMX polling.
+- End-to-end tests with an in-memory IMAP server: connection, folder listing,
+  initial sync, incremental sync, new-message pickup and the full HTTP flow.
+- Screenshots in the README.
+
+### Security
+
+- Sync never writes to the source mailbox; folders are selected read-only and
+  bodies use `BODY.PEEK`.
+- Account and folder slugs are normalized before filesystem use; message files
+  are written atomically with owner-only permissions.
+- Stuck IMAP connections are closed by a context watchdog; each sync has a
+  2-hour limit and the process-wide sync concurrency is capped.
+- `gosec`: 0 findings; `govulncheck`: no known vulnerabilities.
+
+### Not yet
+
+- Transfer archived mail to another IMAP account.
+- EML/MBOX/ZIP import and export.
+- A consistent online backup command.
+- Message list/viewer (deliberately out of scope).
+
 ## [0.1.0] - 2026-12-05
 
 Pre-release of the foundation and authentication milestone. Account management

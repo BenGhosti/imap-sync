@@ -38,10 +38,14 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
+	running := make(map[int64]bool, len(accounts))
+	for _, a := range accounts {
+		running[a.ID] = s.sync.IsRunning(a.ID)
+	}
 	s.renderApp(w, r, "accounts", PageData{
 		Title:  "Accounts",
 		Active: "accounts",
-		Data:   accounts,
+		Data:   accountsView{Accounts: accounts, Running: running},
 	})
 }
 

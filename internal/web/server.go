@@ -2,6 +2,7 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/BenGhosti/imap-sync/internal/config"
 	"github.com/BenGhosti/imap-sync/internal/store"
+	"github.com/BenGhosti/imap-sync/internal/syncmgr"
 )
 
 //go:embed templates static
@@ -43,6 +45,7 @@ type Server struct {
 	limiter   *loginLimiter
 	ipLimiter *loginLimiter
 	dummyPwd  string
+	sync      *syncmgr.Manager
 }
 
 // New constructs the web server.
@@ -55,6 +58,7 @@ func New(cfg config.Config, st *store.Store, key []byte, log *slog.Logger, versi
 		version:   version,
 		limiter:   newLoginLimiter(maxLoginTries, loginWindow, lockoutTime),
 		ipLimiter: newLoginLimiter(maxIPLoginTries, loginWindow, lockoutTime),
+		sync:      syncmgr.New(st, key, cfg.DataDir, log, cfg.SyncConcurrency),
 	}
 	// Used to keep failed logins for unknown users roughly as expensive as
 	// failed logins for existing users.
@@ -86,6 +90,15 @@ func (s *Server) Handler() http.Handler {
 	// Application pages.
 	mux.HandleFunc("GET /{$}", s.handleDashboard)
 	mux.HandleFunc("GET /accounts", s.handleAccounts)
+	mux.HandleFunc("GET /accounts/new", s.handleAccountNew)
+	mux.HandleFunc("POST /accounts/test", s.handleAccountTest)
+	mux.HandleFunc("POST /accounts", s.handleAccountCreate)
+	mux.HandleFunc("GET /accounts/{id}", s.handleAccountDetail)
+	mux.HandleFunc("GET /accounts/{id}/edit", s.handleAccountEdit)
+	mux.HandleFunc("POST /accounts/{id}", s.handleAccountUpdate)
+	mux.HandleFunc("POST /accounts/{id}/delete", s.handleAccountDelete)
+	mux.HandleFunc("POST /accounts/{id}/sync", s.handleAccountSync)
+	mux.HandleFunc("GET /accounts/{id}/status", s.handleAccountStatus)
 	mux.HandleFunc("GET /transfer", s.handleTransfer)
 	mux.HandleFunc("GET /tools", s.handleTools)
 	mux.HandleFunc("GET /settings", s.handleSettings)
@@ -94,6 +107,11 @@ func (s *Server) Handler() http.Handler {
 
 	// Middleware order: recover outermost, then logging and hardening.
 	return s.recoverer(s.logRequests(s.securityHeaders(s.bodyLimit(s.csrfCookie(s.auth(mux))))))
+}
+
+// StartBackground starts the sync scheduler and due-account checks.
+func (s *Server) StartBackground(ctx context.Context) {
+	go s.sync.Start(ctx)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

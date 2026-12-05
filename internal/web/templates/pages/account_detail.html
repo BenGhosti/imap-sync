@@ -1,0 +1,27 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{.Data.Account.Name}}</h2>
+      <p class="sub">
+        {{.Data.Account.Email}} ·
+        <span class="mono">{{.Data.Account.Host}}:{{.Data.Account.Port}}</span> ·
+        {{if eq .Data.Account.Security "tls"}}TLS{{else if eq .Data.Account.Security "starttls"}}STARTTLS{{else}}no TLS{{end}} ·
+        every {{.Data.Account.SyncIntervalMinutes}} min
+      </p>
+    </div>
+    <div class="row gap-sm">
+      <a class="btn btn-ghost btn-sm" href="/accounts/{{.Data.Account.ID}}/edit">Edit</a>
+      <form method="post" action="/accounts/{{.Data.Account.ID}}/delete"
+            data-confirm="Delete this account and its local archive? The source mailbox is not touched.">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="btn btn-danger btn-sm" type="submit">Delete</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="sync-status" hx-get="/accounts/{{.Data.Account.ID}}/status" hx-trigger="every 4s" hx-swap="innerHTML">
+    {{template "account_status" .Data}}
+  </div>
+</section>
+{{end}}

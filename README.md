@@ -7,9 +7,24 @@
 Maildir storage, encrypted credentials, and a small self-hosted web UI
 protected by a password and an authenticator app.
 
-> **Status: v0.1.0 pre-release.** The foundation, first-run setup, login and
-> TOTP are working. Account management, the sync engine and import/export are
-> the next milestones. See [Roadmap](#roadmap).
+> **Status: v0.2.0 — core archiving works.** Accounts, connection tests,
+> folder selection, manual and scheduled pull-only sync, Maildir storage and
+> sync logs are implemented. Transfer and EML/MBOX import/export are the next
+> milestone. See [Roadmap](#roadmap).
+
+## Screenshots
+
+Screenshots from the end-to-end in-memory IMAP simulation (demo account, no
+real mail):
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.jpg" alt="Dashboard with account statistics" width="48%">
+  <img src="docs/screenshots/account-sync.jpg" alt="Account detail with sync status and folders" width="48%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/login.jpg" alt="Password and TOTP sign-in" width="60%">
+</p>
 
 ## Why
 
@@ -25,24 +40,30 @@ imap-sync is a single container that keeps a quiet, local archive:
 
 ## Features
 
-Working in v0.1.0:
+Working in v0.2.0:
 
 - First-run wizard: admin account, TOTP QR code, one-time recovery codes.
 - Login with password + TOTP, server-side sessions, rotation after 2FA.
+- Account CRUD with a connection test and folder checkboxes (INBOX
+  preselected).
+- Pull-only incremental sync by UID, read-only folder selection and
+  `BODY.PEEK` fetches.
+- Maildir storage plus a SQLite metadata index, per-folder UID progress and
+  sync history.
+- Manual first sync and a per-account interval for scheduled runs.
+- Dashboard statistics, account/server status and recent sync runs.
 - Argon2id password hashing, AES-256-GCM credential sealing, CSRF protection,
   login rate limiting, strict security headers.
 - Responsive, dependency-free web UI (Go templates + HTMX).
-- SQLite schema for accounts, folders, messages, sync runs and jobs.
 - Docker image and Compose file tuned for Unraid (`PUID`/`PGID`, `UMASK`,
   `/mnt/user/appdata/imap-sync`).
 - Backup and restore documentation.
 
 Planned:
 
-- Account CRUD with connection test and folder checkboxes.
-- Incremental IMAP sync into Maildir with progress and logs.
-- Dashboard statistics and metadata index.
-- Transfer to another IMAP account, EML/MBOX/ZIP import and export.
+- Transfer archived mail to another IMAP account (APPEND with dedupe).
+- EML/MBOX/ZIP import and export.
+- A consistent online backup command.
 
 ## Quick start
 
@@ -61,6 +82,10 @@ Open `http://<host>:8080` and complete the first-run wizard:
 1. create the admin account,
 2. scan the TOTP QR code with an authenticator app,
 3. save the recovery codes.
+
+Then open **Accounts → Add account**, enter the IMAP credentials, use
+**Test connection** to load the folder list, pick folders and save. The first
+sync is started manually with **Sync now**; later runs follow the interval.
 
 Detailed Unraid steps, port conflicts, reverse proxy and troubleshooting:
 [docs/UNRAID.md](docs/UNRAID.md).
@@ -128,8 +153,11 @@ a normal appdata backup is a complete backup. See
   and stored as keyed hashes.
 - No mail bodies or attachments are rendered in the browser; remote content is
   never loaded.
+- Syncs select folders read-only and fetch bodies with `BODY.PEEK`, so they do
+  not change flags or content on the source server.
 - Sessions are server-side, HttpOnly, `SameSite=Strict`, rotated after 2FA.
-- Request bodies, headers and login attempts are bounded.
+- Request bodies, headers and login attempts are bounded; sync concurrency is
+  capped and each connection has a watchdog.
 
 The full review, including accepted risks, is in
 [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md). Please report vulnerabilities
@@ -173,11 +201,12 @@ docker build -t imap-sync:local .
 - [x] Foundation: config, SQLite migrations, Docker/Compose, healthcheck.
 - [x] Setup wizard, login, TOTP, recovery codes, sessions, CSRF.
 - [x] Security hardening and audit.
-- [ ] Account CRUD, encrypted credentials, connection test, folder checkboxes.
-- [ ] Incremental sync engine, scheduler, progress and logs.
-- [ ] Dashboard statistics; transfer/export selection by account, folder, date.
-- [ ] EML/MBOX/ZIP import and export with dedupe.
-- [ ] Hardening, tests, backup docs.
+- [x] Account CRUD, encrypted credentials, connection test, folder checkboxes.
+- [x] Incremental sync engine, scheduler, progress and logs.
+- [x] Dashboard statistics, account status and folder metadata.
+- [ ] Transfer to another IMAP account with dedupe.
+- [ ] EML/MBOX/ZIP import and export.
+- [ ] Consistent online backup command and final hardening.
 
 ## Documentation
 

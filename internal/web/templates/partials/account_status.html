@@ -1,0 +1,93 @@
+{{define "account_status"}}
+<div class="status-card">
+  <div class="status-head">
+    <div class="row gap-sm">
+      {{if .Account.Enabled}}
+        {{if .Running}}
+          <span class="badge badge-info"><span class="spinner"></span> syncing</span>
+        {{else if eq .Account.LastSyncStatus "ok"}}
+          <span class="badge badge-ok">ok</span>
+        {{else if eq .Account.LastSyncStatus "error"}}
+          <span class="badge badge-error">error</span>
+        {{else}}
+          <span class="badge">ready</span>
+        {{end}}
+      {{else}}
+        <span class="badge badge-muted">paused</span>
+      {{end}}
+      <span class="muted small">Last sync: {{formatTime .Account.LastSyncAt}}</span>
+    </div>
+    <form method="post" action="/accounts/{{.Account.ID}}/sync">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button class="btn btn-primary btn-sm" type="submit" {{if or .Running (not .Account.Enabled)}}disabled{{end}}>
+        Sync now
+      </button>
+    </form>
+  </div>
+
+  {{if .Account.LastSyncError}}<div class="alert alert-error small">{{.Account.LastSyncError}}</div>{{end}}
+
+  {{if .Runs}}
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead>
+        <tr><th>Started</th><th>Status</th><th>New</th><th>Total</th><th>Duration</th><th>Error</th></tr>
+      </thead>
+      <tbody>
+        {{range .Runs}}
+        <tr>
+          <td class="small">{{formatTime .StartedAt}}</td>
+          <td>
+            {{if eq .Status "ok"}}<span class="badge badge-ok">ok</span>
+            {{else if eq .Status "running"}}<span class="badge badge-info">running</span>
+            {{else if eq .Status "error"}}<span class="badge badge-error">error</span>
+            {{else}}<span class="badge">{{.Status}}</span>{{end}}
+          </td>
+          <td class="mono small">{{.NewMessages}}</td>
+          <td class="mono small">{{.TotalMessages}}</td>
+          <td class="small">{{if .FinishedAt}}{{duration .StartedAt .FinishedAt}}{{else}}—{{end}}</td>
+          <td class="small muted">{{.Error}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="hint">No sync runs yet. Start the first sync manually.</p>
+  {{end}}
+
+  <div class="divider"></div>
+  <div class="status-head">
+    <div>
+      <h3 class="h3">Folders</h3>
+      <p class="sub">Selected folders are archived. Edit the account to change the selection.</p>
+    </div>
+    <span class="badge">{{len .Folders}} folder(s)</span>
+  </div>
+  {{if .Folders}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Folder</th><th>Selected</th><th>Last sync</th><th>UIDVALIDITY</th><th>Last UID</th></tr>
+      </thead>
+      <tbody>
+        {{range .Folders}}
+        <tr>
+          <td>
+            <div class="strong">{{.Name}}</div>
+            <div class="muted small mono">{{.Slug}}</div>
+          </td>
+          <td>{{if .Selected}}<span class="badge badge-ok">yes</span>{{else}}<span class="badge badge-muted">no</span>{{end}}</td>
+          <td class="small">{{formatTime .LastSyncedAt}}</td>
+          <td class="mono small">{{.UIDValidity}}</td>
+          <td class="mono small">{{.LastUID}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p class="hint">No folders indexed. Edit the account and use “Test connection” to load the folder list.</p>
+  {{end}}
+</div>
+{{end}}

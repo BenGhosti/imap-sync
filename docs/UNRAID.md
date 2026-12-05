@@ -1,9 +1,8 @@
 # Unraid deployment
 
-> **v0.1.0 is a pre-release.** It contains first-run setup, login, TOTP, sessions
-> and the UI shell. IMAP account management and the sync engine are **not
-> implemented yet**. Deploy it to test authentication and the container, not as
-> a working mail archive.
+> **v0.2.0 — core archiving works.** Accounts, connection tests, folder
+> selection, manual and scheduled pull-only sync, Maildir storage and sync logs
+> are implemented. Transfer and EML/MBOX import/export are the next milestone.
 
 ## Requirements
 
@@ -69,6 +68,20 @@ On the first visit the app redirects to `/setup`:
 1. create the admin account,
 2. scan the TOTP QR code with an authenticator app,
 3. store the recovery codes offline.
+
+## Add your first mailbox
+
+1. Open **Accounts → Add account**.
+2. Enter the email address, IMAP host and port. Use implicit TLS on 993 or
+   STARTTLS on 143; only use “no TLS” for a local test server.
+3. Enter the IMAP username and password.
+4. Click **Test connection**. The folder list appears; INBOX is preselected.
+   Select every folder you want to archive and save.
+5. Click **Sync now** on the account page. The first sync is always manual.
+6. Later syncs run automatically when the per-account interval has elapsed.
+
+The account detail page polls the sync status and shows new/total messages,
+UIDVALIDITY, the last UID and recent runs.
 
 ## Port conflicts
 
@@ -144,11 +157,13 @@ See [BACKUP.md](BACKUP.md) for restore steps and a 3-2-1 strategy.
 | container is `unhealthy` | `docker compose logs imap-sync`; check `/data` permissions and free space. |
 | `docker compose: command not found` | Install the Compose Manager plugin or the Docker Compose CLI plugin. |
 | image build fails on an old Unraid | Update Docker/Unraid; the image is built for `linux/amd64`. |
-| login works but no mail | Expected in v0.1.0: account management and sync are not implemented yet. |
+| login works but no mail | Open the account: check that folders are selected, the last run is `ok`, the host/port/TLS mode are correct and `docker compose logs imap-sync` shows the sync. |
+| sync reports `UIDVALIDITY changed` | The folder was re-indexed; old files stay on disk and may be duplicated. This is rare and does not affect the source mailbox. |
 
 ## Current limitations
 
-- No IMAP accounts, folder selection or sync yet.
+- Transfer to another IMAP account and EML/MBOX/ZIP import/export are not
+  implemented yet (v0.3 milestone).
 - No Unraid Docker XML template; deployment is Compose-only.
 - No online backup command; stop the container for a consistent database copy.
 - HTTP is LAN-only by design.

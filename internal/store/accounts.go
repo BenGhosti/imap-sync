@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/BenGhosti/imap-sync/internal/naming"
 )
 
 // Account is one configured IMAP account. UsernameEnc and PasswordEnc are
@@ -13,6 +15,7 @@ type Account struct {
 	ID                  int64
 	Name                string
 	Email               string
+	Slug                string
 	Host                string
 	Port                int
 	Security            string // tls | starttls | none
@@ -40,7 +43,7 @@ type Stats struct {
 
 func (s *Store) ListAccounts(ctx context.Context) ([]*Account, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, name, email, host, port, security, username_enc, password_enc,
+		`SELECT id, name, email, slug, host, port, security, username_enc, password_enc,
 		        enabled, sync_interval_minutes, include_folders, exclude_folders,
 		        COALESCE(last_sync_at, 0), last_sync_status, last_sync_error,
 		        created_at, updated_at
@@ -64,7 +67,7 @@ func (s *Store) ListAccounts(ctx context.Context) ([]*Account, error) {
 // AccountByID loads an account or returns (nil, nil).
 func (s *Store) AccountByID(ctx context.Context, id int64) (*Account, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, name, email, host, port, security, username_enc, password_enc,
+		`SELECT id, name, email, slug, host, port, security, username_enc, password_enc,
 		        enabled, sync_interval_minutes, include_folders, exclude_folders,
 		        COALESCE(last_sync_at, 0), last_sync_status, last_sync_error,
 		        created_at, updated_at
@@ -84,7 +87,7 @@ func scanAccount(row rowScanner) (*Account, error) {
 	var a Account
 	var enabled int
 	err := row.Scan(
-		&a.ID, &a.Name, &a.Email, &a.Host, &a.Port, &a.Security,
+		&a.ID, &a.Name, &a.Email, &a.Slug, &a.Host, &a.Port, &a.Security,
 		&a.UsernameEnc, &a.PasswordEnc, &enabled, &a.SyncIntervalMinutes,
 		&a.IncludeFolders, &a.ExcludeFolders,
 		&a.LastSyncAt, &a.LastSyncStatus, &a.LastSyncError,
@@ -106,11 +109,14 @@ func (s *Store) CreateAccount(ctx context.Context, a *Account) (int64, error) {
 	if a.Security == "" {
 		a.Security = "tls"
 	}
+	if a.Slug == "" {
+		a.Slug = naming.Slugify(a.Email)
+	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO accounts(name, email, host, port, security, username_enc, password_enc,
+		`INSERT INTO accounts(name, email, slug, host, port, security, username_enc, password_enc,
 		        enabled, sync_interval_minutes, include_folders, exclude_folders, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		a.Name, a.Email, a.Host, a.Port, a.Security, a.UsernameEnc, a.PasswordEnc,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.Name, a.Email, a.Slug, a.Host, a.Port, a.Security, a.UsernameEnc, a.PasswordEnc,
 		boolInt(a.Enabled), a.SyncIntervalMinutes, a.IncludeFolders, a.ExcludeFolders, now, now)
 	if err != nil {
 		return 0, fmt.Errorf("insert account: %w", err)
@@ -152,6 +158,38 @@ func (s *Store) SetAccountSyncState(ctx context.Context, id int64, status, errMs
 		`UPDATE accounts SET last_sync_at = ?, last_sync_status = ?, last_sync_error = ? WHERE id = ?`,
 		at, status, errMsg, id)
 	return err
+}
+
+// SetAccountSyncStatus updates the status without changing the last successful
+// sync time. Used when a sync starts.
+func (s *Store) SetAccountSyncStatus(ctx context.Context, id int64, status, errMsg string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE accounts SET last_sync_status = ?, last_sync_error = ? WHERE id = ?`,
+		status, errMsg, id)
+	return err
+}
+
+// DueAccounts returns enabled accounts whose interval has elapsed. Accounts
+// that never synced (last_sync_at = 0) are skipped: the first sync is manual.
+func (s *Store) DueAccounts(ctx context.Context, now int64) ([]*Account, error) {
+	accounts, err := s.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var due []*Account
+	for _, a := range accounts {
+		if !a.Enabled || a.LastSyncAt <= 0 {
+			continue
+		}
+		interval := int64(a.SyncIntervalMinutes) * 60
+		if interval <= 0 {
+			interval = 3600
+		}
+		if a.LastSyncAt+interval <= now {
+			due = append(due, a)
+		}
+	}
+	return due, nil
 }
 
 // Stats returns aggregate numbers for the dashboard.

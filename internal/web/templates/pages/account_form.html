@@ -1,0 +1,93 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>{{if .Data.IsEdit}}Edit account{{else}}Add IMAP account{{end}}</h2>
+      <p class="sub">Credentials are encrypted with the app key in appdata. A sync never modifies the source mailbox.</p>
+    </div>
+  </div>
+
+  {{if .Data.Error}}<div class="alert alert-error">{{.Data.Error}}</div>{{end}}
+
+  <form id="account-form" method="post"
+        action="{{if .Data.IsEdit}}/accounts/{{.Data.Account.ID}}{{else}}/accounts{{end}}"
+        class="stack" autocomplete="off">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    {{if .Data.IsEdit}}<input type="hidden" name="account_id" value="{{.Data.Account.ID}}">{{end}}
+
+    <div class="form-grid">
+      <label class="field">
+        <span class="label">Display name</span>
+        <input class="input" name="name" value="{{.Data.Account.Name}}" maxlength="80" placeholder="Private mail">
+      </label>
+      <label class="field">
+        <span class="label">Email address</span>
+        <input class="input" type="email" name="email" value="{{.Data.Account.Email}}" required placeholder="you@example.com">
+      </label>
+      <label class="field">
+        <span class="label">IMAP host</span>
+        <input class="input" name="host" value="{{.Data.Account.Host}}" required placeholder="imap.example.com">
+      </label>
+      <label class="field">
+        <span class="label">Port</span>
+        <input class="input" type="number" name="port" value="{{.Data.Account.Port}}" min="1" max="65535">
+      </label>
+      <label class="field">
+        <span class="label">Security</span>
+        <select class="input" name="security">
+          <option value="tls" {{if eq .Data.Account.Security "tls"}}selected{{end}}>Implicit TLS (usually 993)</option>
+          <option value="starttls" {{if eq .Data.Account.Security "starttls"}}selected{{end}}>STARTTLS (usually 143)</option>
+          <option value="none" {{if eq .Data.Account.Security "none"}}selected{{end}}>No TLS (not recommended)</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">Sync interval (minutes)</span>
+        <input class="input" type="number" name="sync_interval_minutes" value="{{.Data.Account.SyncIntervalMinutes}}" min="5" max="10080">
+      </label>
+    </div>
+
+    <div class="form-grid">
+      <label class="field">
+        <span class="label">IMAP username</span>
+        <input class="input" name="username" value="{{.Data.Username}}" autocomplete="username" required>
+      </label>
+      <label class="field">
+        <span class="label">IMAP password</span>
+        <input class="input" type="password" name="password" autocomplete="new-password"
+               {{if not .Data.IsEdit}}required{{end}}
+               placeholder="{{if .Data.PasswordSet}}Leave blank to keep the current password{{else}}Password{{end}}">
+      </label>
+    </div>
+
+    <label class="checkline">
+      <input class="checkbox" type="checkbox" name="enabled" value="1" {{if .Data.Account.Enabled}}checked{{end}}>
+      <span>Enabled — scheduled syncs run when the interval has elapsed</span>
+    </label>
+
+    <div class="divider"></div>
+
+    <div class="card-head" style="margin-bottom:10px">
+      <div>
+        <h3 class="h3">Folders</h3>
+        <p class="sub">Test the connection to load the folder list. The first sync is always manual.</p>
+      </div>
+      <div class="row gap-sm">
+        <span id="test-spinner" class="htmx-indicator spinner"></span>
+        <button class="btn btn-ghost btn-sm" type="button"
+                hx-post="/accounts/test" hx-target="#folder-picker" hx-include="closest form" hx-indicator="#test-spinner">
+          Test connection
+        </button>
+      </div>
+    </div>
+
+    <div id="folder-picker">
+      {{template "folder_picker" .Data.FolderPicker}}
+    </div>
+
+    <div class="row" style="justify-content:space-between">
+      <a class="btn btn-ghost" href="{{if .Data.IsEdit}}/accounts/{{.Data.Account.ID}}{{else}}/accounts{{end}}">Cancel</a>
+      <button class="btn btn-primary" type="submit">{{if .Data.IsEdit}}Save changes{{else}}Add account{{end}}</button>
+    </div>
+  </form>
+</section>
+{{end}}

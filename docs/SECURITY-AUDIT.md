@@ -1,17 +1,18 @@
-# Security audit — v0.1.0
+# Security audit
 
-**Date:** 2026-12-05  
-**Scope:** commit at v0.1.0 (foundation + authentication), container
-configuration and documentation.  
+**Current version:** v0.2.0 (2026-12-06)  
+**Original review:** v0.1.0 (2026-12-05)  
+**Scope:** foundation, authentication, IMAP account management, pull-only sync,
+Maildir storage, scheduler, container configuration and documentation.  
 **Auditor:** internal review during development.  
 **Status:** no open critical or high findings.
 
 ## Executive summary
 
-The v0.1.0 code base is small and uses standard library primitives plus three
-dependencies (`modernc.org/sqlite`, `pquerna/otp`, `golang.org/x/crypto`). The
-review found no critical or high-severity issues. Several medium/low issues were
-fixed before the release:
+The v0.1.0 review covered the foundation and authentication layer. The v0.2.0
+addendum covers account management, the IMAP sync engine, Maildir writes and the
+scheduler. The review found no critical or high-severity issues. Several
+medium/low issues were fixed before the release:
 
 - request body and header size limits,
 - a first-run race that could create more than one admin,
@@ -19,18 +20,40 @@ fixed before the release:
 - unbounded password input,
 - per-IP rate limiting in addition to per-account limiting,
 - an Origin check on unsafe requests,
-- database file permissions.
+- database file permissions,
+- path traversal review around generated archive paths,
+- bounded sync concurrency and a connection watchdog.
 
 The remaining items are accepted risks tied to the deployment model (LAN HTTP,
 key stored next to the database, single admin). They are documented below and in
 the README.
 
+## v0.2.0 addendum — IMAP sync and Maildir
+
+The sync engine only reads from the source mailbox: folders are opened with
+`EXAMINE` (`ReadOnly: true`), message bodies are fetched with `BODY.PEEK`, and
+the code contains no `STORE`, `COPY`, `MOVE` or `EXPUNGE` calls. IMAP responses
+and envelope fields are untrusted input; they are parsed by go-imap and rendered
+through Go's contextual auto-escaping. There is still no mail viewer.
+
+| ID | Severity | Status | Finding and resolution |
+|---|---|---|---|
+| AUD-23 | Info | Accepted | A sync is pull-only: read-only folder selection, `BODY.PEEK` fetches and no server-side writes. This is a deliberate product constraint and the main risk reduction for the source mailbox. |
+| AUD-24 | Low | Fixed | Archive paths are built from account/folder slugs. `naming.Slugify` strips separators and non-ASCII characters, and `mailstore.AccountDir`/`FolderDir` normalize the slug again before joining. Maildir files are written atomically with `0600` and directories with `0700`. |
+| AUD-25 | Info | Accepted | An authenticated admin can make the server connect to an arbitrary IMAP host (the connection test and account form). This is a deliberate SSRF surface of an admin-only LAN tool; the UI is not exposed to untrusted users. |
+| AUD-26 | Info | Accepted | There is no per-message size cap. A malicious or broken server could send a very large message and fill the disk. This is acceptable for trusted mail providers; a configurable limit is a future hardening item. |
+| AUD-27 | Low | Accepted | If a server changes UIDVALIDITY, the folder index is reset and re-fetched. Old Maildir files remain on disk, so a rare duplicate file is possible, but no mail is lost. |
+| AUD-28 | Low | Fixed | Sync work is capped by `SYNC_CONCURRENCY`, each account can run only once, each sync has a 2-hour context, and a watchdog closes the client when the context is cancelled. |
+| AUD-29 | Info | Reviewed | The in-memory IMAP integration tests cover connection, folder listing, initial sync, incremental sync, new-message pickup and the full HTTP account/sync flow. |
+| AUD-30 | Info | Accepted | Windows test builds use `!2,` instead of `:2,` in Maildir file names because Windows rejects `:`. Production containers run Linux and use standard Maildir suffixes. |
+| AUD-31 | Info | Accepted | Transfer, EML/MBOX import and export are not implemented yet; those components (untrusted MIME data, archive extraction, APPEND) must be audited when they land. |
+
 ## Method
 
 - Manual review of every Go file, SQL migration, template and shell script.
 - `go vet ./...`
-- `go test ./...` (includes the complete setup, login, 2FA, logout and CSRF
-  flows)
+- `go test ./...` — includes crypto, store, Maildir, the in-memory IMAP
+  simulation and the complete setup/login/2FA/logout/CSRF HTTP flow.
 - `govulncheck ./...`
 - `gosec ./...`
 - Dependency review (`go.mod`, `go.sum`).
@@ -89,6 +112,9 @@ to the public internet.
   `Permissions-Policy`, `Cross-Origin-Resource-Policy`, `noindex`.
 - No external scripts, fonts, images or CDNs; HTMX is vendored.
 - No mail bodies are rendered, so malicious HTML mail cannot execute in the UI.
+- Syncs are read-only (`EXAMINE`) and use `BODY.PEEK`; no server-side writes.
+- Archive paths are normalized and written atomically with owner-only
+  permissions; sync concurrency and run time are bounded.
 - All SQL uses placeholders.
 - HTML templates use contextual auto-escaping.
 - The container runs the app as an unprivileged PUID/PGID.
@@ -96,16 +122,19 @@ to the public internet.
 
 ## Dependency scan
 
-`govulncheck ./...` at v0.1.0: **no vulnerabilities found**.
+`govulncheck ./...` at v0.2.0: **no vulnerabilities found**. Dependencies are
+`modernc.org/sqlite`, `pquerna/otp`, `golang.org/x/crypto` and
+`emersion/go-imap/v2` (with `go-sasl`/`go-message`).
 
-`gosec ./...` at v0.1.0: **0 findings** after the fixes above. The scanner
-reports 14 narrowly scoped `#nosec` annotations, each with a reason in the
-code:
+`gosec ./...` at v0.2.0: **0 findings** after the fixes above. The remaining
+`#nosec` annotations are narrowly scoped and carry a reason in the code:
 
 - `G124` on cookies: `Secure` is derived from TLS or a trusted proxy at runtime,
   which the scanner cannot evaluate statically.
 - `G203` on `safeURL`: only the server-generated TOTP QR data URI uses it.
-- `G304` on file paths: paths come from `DATA_DIR`, never from user input.
+- `G304`/`G703` on file paths: paths are under `DATA_DIR`, use generated names
+  or normalized slugs, and are never taken from user input.
+- `G710` on redirects: only local, server-constructed dashboard routes.
 - `G117` on the pending-setup JSON: it is AES-GCM sealed before it is stored.
 - `G115` on two integer conversions: the lengths are checked against
   `math.MaxUint32` immediately before the conversion.
@@ -123,10 +152,11 @@ code:
 
 ## Limitations
 
-- v0.1.0 does not yet implement IMAP account handling, message parsing, file
-  uploads or transfer/export. Those components must be audited when they land,
-  with particular attention to untrusted MIME data, path handling and archive
-  extraction.
+- v0.2.0 implements account management and core pull-only sync. Transfer,
+  EML/MBOX import/export and archive extraction are not implemented yet; those
+  components must be audited when they land.
+- The in-memory IMAP tests exercise the protocol path, but a real provider
+  (TLS, STARTTLS, unusual folder names) should be tested during deployment.
 - The Docker image was not built on the audit workstation (Docker was
   unavailable); verify it with `docker compose build`.
 - This is an internal review, not an external penetration test.
@@ -138,10 +168,11 @@ gofmt -l .          # must be empty
 go vet ./...
 go test ./...
 govulncheck ./...
+gosec ./...
 docker compose build
 ```
 
-Manual checks performed:
+Manual and automated checks performed:
 
 - first-run wizard and QR code,
 - login without 2FA code (rejected),
@@ -149,4 +180,7 @@ Manual checks performed:
 - logout and session invalidation,
 - CSRF rejection,
 - foreign-Origin rejection,
-- second admin creation rejected.
+- second admin creation rejected,
+- in-memory IMAP connection test and folder listing,
+- initial sync, incremental second sync and new-message pickup,
+- account creation, folder selection and manual sync through the HTTP UI.

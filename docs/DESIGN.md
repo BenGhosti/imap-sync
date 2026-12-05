@@ -4,6 +4,11 @@
 Maildir storage, keeps a searchable metadata index and exposes a small,
 securely authenticated web UI for accounts, sync control and transfer/export.
 
+> **Implementation status (v0.2.0):** foundation, authentication, account CRUD,
+> folder selection, pull-only sync, the scheduler, Maildir storage and dashboard
+> statistics are implemented. Transfer and EML/MBOX import/export are planned
+> for the next milestone.
+
 ## Decisions
 
 | Topic | Decision |
@@ -117,7 +122,7 @@ See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) for the detailed review.
 - Transfer/export selects by account, folder and date range.
 - The SQLite index powers dedupe, statistics and selection—not content display.
 
-### Import / export / transfer
+### Import / export / transfer *(planned)*
 - Export: folder/account as `.mbox` or `.zip`, single message as `.eml`.
 - Import: `.eml`/`.mbox` into a local account/folder.
 - Transfer: archived mail via IMAP APPEND into another account/folder with:
@@ -155,12 +160,13 @@ updates without full page reloads.
    healthcheck.~~
 2. ~~Auth: setup wizard, login, TOTP, recovery codes, sessions, CSRF,
    rate limiting.~~
-3. Account CRUD, credential encryption, connection test with folder
-   checkboxes. *(next)*
-4. Sync engine, scheduler, progress/logs, Maildir, SQLite index.
-5. Dashboard statistics; transfer/export by account/folder/date.
+3. ~~Account CRUD, credential encryption, connection test with folder
+   checkboxes.~~
+4. ~~Sync engine, scheduler, progress/logs, Maildir, SQLite index.~~
+5. ~~Dashboard statistics, account status and folder metadata~~; transfer/export
+   selection by account/folder/date *(next)*.
 6. EML/MBOX/ZIP import/export and IMAP APPEND with dedupe.
-7. Hardening, tests, Compose/Unraid docs, backup guidance.
+7. Hardening, tests, Compose/Unraid docs, backup guidance *(ongoing)*.
 
 ## Non-goals
 

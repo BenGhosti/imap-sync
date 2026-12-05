@@ -3,23 +3,41 @@
   <div class="card-head">
     <div>
       <h2>Mailbox accounts</h2>
-      <p class="sub">One entry per IMAP login. Multiple folders per account are supported.</p>
+      <p class="sub">One entry per IMAP login. Multiple folders per account are supported. Credentials are encrypted at rest.</p>
     </div>
-    <span class="badge badge-info">next step</span>
+    <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>
 
-  {{if .Data}}
+  {{if .Data.Accounts}}
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Account</th><th>Server</th><th>Status</th><th>Last sync</th><th></th></tr></thead>
+      <thead>
+        <tr><th>Account</th><th>Server</th><th>Status</th><th>Last sync</th><th>Interval</th><th></th></tr>
+      </thead>
       <tbody>
-        {{range .Data}}
+        {{range .Data.Accounts}}
         <tr>
-          <td><div class="strong">{{.Name}}</div><div class="muted small">{{.Email}}</div></td>
+          <td>
+            <a class="strong" href="/accounts/{{.ID}}">{{.Name}}</a>
+            <div class="muted small">{{.Email}}</div>
+          </td>
           <td class="mono small">{{.Host}}:{{.Port}}</td>
-          <td>{{if .Enabled}}<span class="badge badge-ok">enabled</span>{{else}}<span class="badge badge-muted">paused</span>{{end}}</td>
+          <td>
+            {{if not .Enabled}}
+              <span class="badge badge-muted">paused</span>
+            {{else if index $.Data.Running .ID}}
+              <span class="badge badge-info"><span class="spinner"></span> syncing</span>
+            {{else if eq .LastSyncStatus "ok"}}
+              <span class="badge badge-ok">ok</span>
+            {{else if eq .LastSyncStatus "error"}}
+              <span class="badge badge-error">error</span>
+            {{else}}
+              <span class="badge">ready</span>
+            {{end}}
+          </td>
           <td class="small">{{formatTime .LastSyncAt}}</td>
-          <td><span class="badge">details soon</span></td>
+          <td class="small">{{.SyncIntervalMinutes}} min</td>
+          <td class="text-right"><a class="btn btn-ghost btn-sm" href="/accounts/{{.ID}}">Open</a></td>
         </tr>
         {{end}}
       </tbody>
@@ -28,29 +46,30 @@
   {{else}}
   <div class="empty">
     <div class="empty-icon">{{template "icon-accounts"}}</div>
-    <h3>Account setup is the next build step</h3>
-    <p>Foundation, login and TOTP are in place. The next milestone adds the account form, encrypted credentials, connection test and folder selection.</p>
+    <h3>No IMAP accounts yet</h3>
+    <p>Add your first mailbox. The connection test loads the folder list; the first sync is started manually.</p>
+    <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>
   {{end}}
 </section>
 
 <section class="grid-2">
   <div class="card">
-    <div class="card-head"><div><h2>Planned for this page</h2></div></div>
+    <div class="card-head"><div><h2>How syncing works</h2><p class="sub">Pull-only and incremental.</p></div></div>
     <ul class="feature-list">
-      <li><span class="tick">＋</span> Add / edit / delete accounts</li>
-      <li><span class="tick">✓</span> Connection test before saving</li>
-      <li><span class="tick">✓</span> Folder include / exclude rules</li>
-      <li><span class="tick">✓</span> Per-account interval and manual sync</li>
+      <li><span class="tick">✓</span> The source mailbox is selected read-only.</li>
+      <li><span class="tick">✓</span> New messages are fetched by UID and stored as Maildir.</li>
+      <li><span class="tick">✓</span> Deleting on the server never removes the local archive.</li>
+      <li><span class="tick">✓</span> The first sync is manual; later runs follow the interval.</li>
     </ul>
   </div>
   <div class="card">
-    <div class="card-head"><div><h2>Credential handling</h2></div></div>
+    <div class="card-head"><div><h2>Credential handling</h2><p class="sub">Everything stays in appdata.</p></div></div>
     <ul class="feature-list">
-      <li><span class="tick">✓</span> Username and password sealed with AES-256-GCM</li>
-      <li><span class="tick">✓</span> Key file in <code>appdata/secrets.key</code></li>
-      <li><span class="tick">✓</span> Passwords never sent back to the browser</li>
-      <li><span class="tick">✓</span> appdata backup contains everything needed</li>
+      <li><span class="tick">✓</span> Username and password sealed with AES-256-GCM.</li>
+      <li><span class="tick">✓</span> Key file at <code>appdata/secrets.key</code>.</li>
+      <li><span class="tick">✓</span> Passwords are never sent back to the browser.</li>
+      <li><span class="tick">✓</span> An appdata backup contains everything needed.</li>
     </ul>
   </div>
 </section>

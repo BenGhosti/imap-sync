@@ -3,6 +3,7 @@ module github.com/BenGhosti/imap-sync
 go 1.27
 
 require (
+	github.com/emersion/go-imap/v2 v2.0.0-beta.9
 	github.com/pquerna/otp v1.5.0
 	golang.org/x/crypto v0.60.0
 	modernc.org/sqlite v1.64.0
@@ -11,6 +12,8 @@ require (
 require (
 	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/emersion/go-message v0.18.2 // indirect
+	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect

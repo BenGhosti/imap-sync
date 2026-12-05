@@ -87,4 +87,26 @@
       window.setTimeout(function () { el.remove(); }, 350);
     }, 6000);
   });
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target.closest("form[data-confirm]");
+    if (form && !window.confirm(form.getAttribute("data-confirm"))) {
+      event.preventDefault();
+    }
+  });
+
+  document.addEventListener("change", function (event) {
+    if (!event.target || event.target.name !== "security" || !event.target.form) {
+      return;
+    }
+    var port = event.target.form.querySelector('input[name="port"]');
+    if (!port) {
+      return;
+    }
+    if (event.target.value === "tls" && port.value === "143") {
+      port.value = "993";
+    } else if (event.target.value !== "tls" && port.value === "993") {
+      port.value = "143";
+    }
+  });
 })();

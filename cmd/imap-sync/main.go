@@ -55,6 +55,10 @@ func run() error {
 	}
 	defer st.Close()
 
+	if err := st.MarkInterrupted(context.Background()); err != nil {
+		logger.Warn("mark interrupted syncs", "err", err)
+	}
+
 	app := web.New(cfg, st, key, logger, version)
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr(),
@@ -69,6 +73,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	app.StartBackground(ctx)
 	go maintenanceLoop(ctx, st, logger)
 
 	errCh := make(chan error, 1)

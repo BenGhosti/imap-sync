@@ -47,7 +47,7 @@
         {{range .Data.Accounts}}
         <tr>
           <td>
-            <div class="strong">{{.Name}}</div>
+            <a class="strong" href="/accounts/{{.ID}}">{{.Name}}</a>
             <div class="muted small">{{.Email}}</div>
           </td>
           <td class="mono small">{{.Host}}:{{.Port}}</td>
@@ -70,8 +70,8 @@
   <div class="empty">
     <div class="empty-icon">{{template "icon-accounts"}}</div>
     <h3>No IMAP accounts yet</h3>
-    <p>The archive is ready. Add your first mailbox on the Accounts page; credentials are encrypted with the key in <code>appdata</code>.</p>
-    <a class="btn btn-primary" href="/accounts">Go to accounts</a>
+    <p>The archive is ready. Add your first mailbox; credentials are encrypted with the key in <code>appdata</code>.</p>
+    <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>
   {{end}}
 </section>
@@ -85,7 +85,7 @@
       <li><span class="tick">✓</span> Mails are stored as Maildir, one file per message.</li>
       <li><span class="tick">✓</span> Incremental sync by UID — no full re-download.</li>
       <li><span class="tick">✓</span> Deleting on the server never touches the archive.</li>
-      <li><span class="tick">✓</span> Transfer and export only run when you start them.</li>
+      <li><span class="tick">✓</span> The first sync is manual; later runs follow the interval.</li>
     </ul>
   </div>
 

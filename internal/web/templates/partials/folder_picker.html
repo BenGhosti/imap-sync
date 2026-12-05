@@ -1,0 +1,22 @@
+{{define "folder_picker"}}
+{{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+{{if .Folders}}
+  <div class="folder-list">
+    {{range .Folders}}
+    <label class="folder-item {{if not .Selectable}}disabled{{end}}">
+      <input class="checkbox" type="checkbox" name="folders" value="{{.Name}}"
+             {{if .Selected}}checked{{end}} {{if not .Selectable}}disabled{{end}}>
+      <span class="folder-name">{{.Name}}</span>
+      {{if .Delimiter}}<span class="folder-meta">delimiter {{.Delimiter}}</span>{{end}}
+      {{if not .Selectable}}<span class="badge badge-muted">not selectable</span>{{end}}
+    </label>
+    {{end}}
+  </div>
+  <input type="hidden" name="folder_selection" value="1">
+  <p class="hint">Select the folders to archive. INBOX is preselected by default; non-selectable folders are skipped.</p>
+{{else}}
+  <div class="folder-empty">
+    <p class="hint">Test the connection to load the folder list. If you save without testing, INBOX is selected automatically.</p>
+  </div>
+{{end}}
+{{end}}
