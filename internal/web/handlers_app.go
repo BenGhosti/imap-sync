@@ -45,13 +45,6 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) {
-	s.renderApp(w, r, "messages", PageData{
-		Title:  "Messages",
-		Active: "messages",
-	})
-}
-
 func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
 	s.renderApp(w, r, "transfer", PageData{
 		Title:  "Transfer",

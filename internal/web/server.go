@@ -81,7 +81,6 @@ func (s *Server) Handler() http.Handler {
 	// Application pages.
 	mux.HandleFunc("GET /{$}", s.handleDashboard)
 	mux.HandleFunc("GET /accounts", s.handleAccounts)
-	mux.HandleFunc("GET /messages", s.handleMessages)
 	mux.HandleFunc("GET /transfer", s.handleTransfer)
 	mux.HandleFunc("GET /tools", s.handleTools)
 	mux.HandleFunc("GET /settings", s.handleSettings)

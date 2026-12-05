@@ -26,7 +26,8 @@ transfer/export tools.
   server-side sessions, CSRF tokens, rate limiting and strict headers.
 - Browse message **metadata** (no HTML mail rendering), search with FTS5.
 - **Transfer** archived mail into another IMAP account, plus **EML/MBOX/ZIP**
-  import and export.
+  import and export. Selection is by account, folder and date range — no mail
+  content is rendered in the browser.
 - Small, dependency-free UI; no external CDNs, no tracking.
 
 ## Quick start (Unraid / Docker Compose)
@@ -43,14 +44,13 @@ Then open `http://<unraid-ip>:8080` and complete the first-run wizard:
 2. scan the TOTP QR code,
 3. save the recovery codes.
 
-The Unraid Docker template is in [`unraid/imap-sync.xml`](unraid/imap-sync.xml).
-
 ### Compose without `.env`
 
 ```yaml
 services:
   imap-sync:
-    image: ghcr.io/benghosti/imap-sync:latest
+    build: .
+    image: imap-sync:local
     container_name: imap-sync
     restart: unless-stopped
     ports:
@@ -114,8 +114,8 @@ go vet ./...
 
 1. ~~Foundation, config, DB, Docker/Unraid scaffolding~~
 2. ~~Setup wizard, login, TOTP, recovery codes, sessions, CSRF~~
-3. Account CRUD, encrypted credentials, connection test, folder selection
+3. Account CRUD, encrypted credentials, connection test + folder checkboxes
 4. Sync engine, scheduler, progress/logs, Maildir + SQLite index
-5. Message metadata search and stats
+5. Dashboard stats; transfer/export selection by account, folder and date
 6. Import / export / transfer with dedupe
 7. Hardening, tests, backup docs

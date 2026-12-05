@@ -81,8 +81,9 @@ inkrementell sicherbar und notfalls mit anderen Tools lesbar.
 
 - **Maildir**, weil: atomare Zustellung, keine Korruption bei Abbruch,
   ein File = eine Mail, einfache inkrementelle Sicherung.
-- **SQLite-Index** für UI: Betreff, Absender, Datum, Message-ID, Größe,
-  Flags, UID/UIDVALIDITY, Pfad zur Maildatei.
+- **SQLite-Index** für Dedupe und Auswahl: Betreff, Absender, Datum,
+  Message-ID, Größe, Flags, UID/UIDVALIDITY, Pfad zur Maildatei. Die UI zeigt
+  daraus nur Statistiken und Filter, keine Mail-Liste und keinen Inhalt.
 - Kein Klartext-Passwort in DB oder Logs.
 - Alles, was zum Wiederanlaufen nötig ist, liegt in `appdata`.
 
@@ -120,19 +121,20 @@ inkrementell sicherbar und notfalls mit anderen Tools lesbar.
 ### Konten & Sync
 - Mehrere IMAP-Konten (Host, Port, Implicit TLS / STARTTLS, Benutzer,
   Passwort).
-- Verbindungstest vor dem Speichern.
-- Ordnerauswahl (alle / nur INBOX / Include-/Exclude-Liste).
-- Sync-Intervall pro Konto + global, manueller „Sync now“-Button.
+- Verbindungstest lädt die Ordnerliste; Auswahl per Checkbox, INBOX ist
+  vorausgewählt.
+- Sync-Intervall pro Konto + global; der **erste Sync wird manuell** per
+  Button gestartet.
 - Inkrementell über UIDVALIDITY/UID; erkennt neue Mails.
 - Sync-Log mit Fortschritt, Dauer, Fehlern, Anzahl neuer Mails.
 - Parallele Syncs begrenzt (Default 2), pro Konto nie parallel.
 
-### Mail-Metadaten (kein Viewer)
-- Ordnerbaum, Liste mit Suche/Filter (Absender, Betreff, Datum),
-  Pagination.
-- Kein Mailinhalt, keine Anhänge in der UI.
-- Speicher-/Statistik-Anzeige pro Konto.
-- Optional: Roh-Mail-Download als `.eml` (ohne Anzeige) für Export.
+### Auswahl ohne Mail-Liste
+- Keine Mail-Liste und kein Viewer in der UI.
+- Dashboard zeigt Anzahl, Speicher und letzten Sync.
+- Transfer/Export wählt nach **Konto, Ordner und Zeitraum** aus.
+- Der SQLite-Index dient Dedupe, Statistiken und der Auswahl, nicht der
+  Anzeige von Inhalten.
 
 ### Import / Export / Transfer
 - **Export:** Ordner/Konto als `.mbox`/`.zip`, einzelne `.eml`.
@@ -153,8 +155,9 @@ inkrementell sicherbar und notfalls mit anderen Tools lesbar.
 - `restart: unless-stopped`
 - Healthcheck `/healthz`
 - Entrypoint setzt Rechte auf PUID/PGID (App läuft nicht als Root)
-- Optional: `unraid/imap-sync.xml` Template für den Docker-Tab
-- Compose + `.env.example`
+- Compose mit Unraid-Pfaden; Image wird lokal per `docker compose build`
+  gebaut (kein GHCR-Paket nötig)
+- `.env.example`
 
 ---
 
@@ -164,13 +167,14 @@ inkrementell sicherbar und notfalls mit anderen Tools lesbar.
    Compose, `.env.example`, Healthcheck.~~ ✅
 2. ~~**Auth:** Setup-Wizard, Login, TOTP, Recovery-Codes, Sessions, CSRF,
    Rate-Limit.~~ ✅
-3. **Konten:** CRUD, Credential-Verschlüsselung, Verbindungstest,
-   Ordnerliste. ← als Nächstes
+3. **Konten:** CRUD, Credential-Verschlüsselung, Verbindungstest mit
+   Ordner-Checkboxen. ← als Nächstes
 4. **Sync:** Engine, Scheduler, Fortschritt/Logs, Maildir-Ablage,
-   SQLite-Index, UI.
-5. **Mail-Metadaten:** Liste, Suche, Filter, Statistiken.
+   SQLite-Index.
+5. **Statistiken & Auswahl:** Dashboard-Zahlen, Transfer/Export nach
+   Konto/Ordner/Zeitraum.
 6. **Import/Export/Transfer:** EML/MBOX/ZIP + IMAP-APPEND mit Dedupe.
-7. **Härtung:** Unraid-Template, Doku, Tests, Backup-Hinweise.
+7. **Härtung:** Compose/Unraid, Doku, Tests, Backup-Hinweise.
 
 Backup-Hinweise: [`BACKUP.md`](BACKUP.md).
 
@@ -183,9 +187,8 @@ Backup-Hinweise: [`BACKUP.md`](BACKUP.md).
 - `/` – Dashboard: Konten-Karten, letzter Sync, „Sync now“
 - `/accounts` – Liste + „Add account“
 - `/accounts/:id` – Einstellungen, Ordnerauswahl, Test, Sync-Log
-- `/messages` – Metadaten-Suche (kein Inhalt)
 - `/transfer` – Quelle/Ziel wählen, Dry-Run, Start
-- `/import`, `/export`
+- `/tools` – Import/Export
 - `/settings` – Passwort ändern, 2FA neu einrichten, Sessions, Logs
 
 Design: dunkles, ruhiges Dashboard, Sidebar, Karten, klare Tabellen,
