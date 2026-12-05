@@ -118,8 +118,7 @@ code:
    Do not share it over SMB; keep backups encrypted.
 3. **Use a strong, unique admin password** and store recovery codes offline.
 4. **Keep the host and image updated.** Dependabot is configured for Go
-   modules, GitHub Actions and Docker base images; a CI workflow can be added
-   once the GitHub token has the `workflow` scope.
+   modules and Docker base images.
 5. **Test restores.** A backup is only useful if it restores.
 
 ## Limitations

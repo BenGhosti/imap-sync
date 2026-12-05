@@ -1,6 +1,5 @@
 # imap-sync
 
-[![CI](https://github.com/BenGhosti/imap-sync/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BenGhosti/imap-sync/actions/workflows/ci.yml)
 [![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8.svg)](https://go.dev)
 [![License: Use-only](https://img.shields.io/badge/license-use--only%20(no%20derivatives)-lightgrey.svg)](LICENSE)
 
