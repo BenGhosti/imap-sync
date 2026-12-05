@@ -117,7 +117,9 @@ code:
 2. **Protect `appdata`.** It contains the key and the encrypted credentials.
    Do not share it over SMB; keep backups encrypted.
 3. **Use a strong, unique admin password** and store recovery codes offline.
-4. **Keep the host and image updated.** Dependabot and CI are configured.
+4. **Keep the host and image updated.** Dependabot is configured for Go
+   modules, GitHub Actions and Docker base images; a CI workflow can be added
+   once the GitHub token has the `workflow` scope.
 5. **Test restores.** A backup is only useful if it restores.
 
 ## Limitations
@@ -127,7 +129,7 @@ code:
   with particular attention to untrusted MIME data, path handling and archive
   extraction.
 - The Docker image was not built on the audit workstation (Docker was
-  unavailable); CI builds it on every push.
+  unavailable); verify it with `docker compose build`.
 - This is an internal review, not an external penetration test.
 
 ## Verification checklist
