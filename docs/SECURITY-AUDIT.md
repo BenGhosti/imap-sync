@@ -1,9 +1,10 @@
 # Security audit
 
-**Current version:** v0.2.0 (2026-12-06)  
+**Current version:** v0.3.0 (2026-12-06)  
 **Original review:** v0.1.0 (2026-12-05)  
 **Scope:** foundation, authentication, IMAP account management, pull-only sync,
-Maildir storage, scheduler, container configuration and documentation.  
+Maildir storage, scheduler, transfer, export, container configuration and
+documentation.  
 **Auditor:** internal review during development.  
 **Status:** no open critical or high findings.
 
@@ -46,7 +47,17 @@ through Go's contextual auto-escaping. There is still no mail viewer.
 | AUD-28 | Low | Fixed | Sync work is capped by `SYNC_CONCURRENCY`, each account can run only once, each sync has a 2-hour context, and a watchdog closes the client when the context is cancelled. |
 | AUD-29 | Info | Reviewed | The in-memory IMAP integration tests cover connection, folder listing, initial sync, incremental sync, new-message pickup and the full HTTP account/sync flow. |
 | AUD-30 | Info | Accepted | Windows test builds use `!2,` instead of `:2,` in Maildir file names because Windows rejects `:`. Production containers run Linux and use standard Maildir suffixes. |
-| AUD-31 | Info | Accepted | Transfer, EML/MBOX import and export are not implemented yet; those components (untrusted MIME data, archive extraction, APPEND) must be audited when they land. |
+| AUD-31 | Info | Superseded | Transfer and export were implemented in v0.3.0; see AUD-32 to AUD-36. |
+
+## v0.3.0 addendum — transfer and export
+
+| ID | Severity | Status | Finding and resolution |
+|---|---|---|---|
+| AUD-32 | Info | Reviewed | Transfer only APPENDs to the explicitly chosen target folder. It never deletes from the source archive or the target mailbox, and source/target being the same folder is rejected. |
+| AUD-33 | Low | Fixed | Target dedupe collects Message-IDs from the target folder before appending. Messages without a Message-ID cannot be deduplicated this way and are appended; this is documented. |
+| AUD-34 | Info | Accepted | Export downloads are authenticated with the admin session. MBOX output escapes body lines beginning with `From `, and ZIP entry names are derived from normalized folder slugs. Missing archive files are skipped rather than failing the whole export. |
+| AUD-35 | Info | Reviewed | Transfer jobs are limited to one at a time by a process-wide semaphore, run with a 2-hour timeout, and are marked `error`/interrupted on restart. |
+| AUD-36 | Info | Accepted | There is deliberately no file import (no upload/MIME parsing surface) and no in-app backup command (appdata backup is the supported strategy). The target host is admin-controlled, same as the account connection test. |
 
 ## Method
 
@@ -122,11 +133,11 @@ to the public internet.
 
 ## Dependency scan
 
-`govulncheck ./...` at v0.2.0: **no vulnerabilities found**. Dependencies are
+`govulncheck ./...` at v0.3.0: **no vulnerabilities found**. Dependencies are
 `modernc.org/sqlite`, `pquerna/otp`, `golang.org/x/crypto` and
 `emersion/go-imap/v2` (with `go-sasl`/`go-message`).
 
-`gosec ./...` at v0.2.0: **0 findings** after the fixes above. The remaining
+`gosec ./...` at v0.3.0: **0 findings** after the fixes above. The remaining
 `#nosec` annotations are narrowly scoped and carry a reason in the code:
 
 - `G124` on cookies: `Secure` is derived from TLS or a trusted proxy at runtime,
@@ -135,6 +146,8 @@ to the public internet.
 - `G304`/`G703` on file paths: paths are under `DATA_DIR`, use generated names
   or normalized slugs, and are never taken from user input.
 - `G710` on redirects: only local, server-constructed dashboard routes.
+- `G118` on the transfer goroutine: the background job must outlive the HTTP
+  request; it has its own 2-hour timeout.
 - `G117` on the pending-setup JSON: it is AES-GCM sealed before it is stored.
 - `G115` on two integer conversions: the lengths are checked against
   `math.MaxUint32` immediately before the conversion.
@@ -152,11 +165,12 @@ to the public internet.
 
 ## Limitations
 
-- v0.2.0 implements account management and core pull-only sync. Transfer,
-  EML/MBOX import/export and archive extraction are not implemented yet; those
-  components must be audited when they land.
-- The in-memory IMAP tests exercise the protocol path, but a real provider
-  (TLS, STARTTLS, unusual folder names) should be tested during deployment.
+- v0.3.0 implements account management, pull-only sync, transfer and export.
+  File import (EML/MBOX) and an in-app backup command are intentionally not
+  implemented; use IMAP accounts for import and appdata backup for backups.
+- The in-memory IMAP tests exercise the protocol path, including APPEND and
+  dedupe, but a real provider (TLS, STARTTLS, unusual folder names) should be
+  tested during deployment.
 - The Docker image was not built on the audit workstation (Docker was
   unavailable); verify it with `docker compose build`.
 - This is an internal review, not an external penetration test.
@@ -183,4 +197,8 @@ Manual and automated checks performed:
 - second admin creation rejected,
 - in-memory IMAP connection test and folder listing,
 - initial sync, incremental second sync and new-message pickup,
-- account creation, folder selection and manual sync through the HTTP UI.
+- account creation, folder selection and manual sync through the HTTP UI,
+- transfer dry run, real APPEND and dedupe against the target folder,
+- MBOX `From ` escaping, account ZIP entries and authenticated export
+  downloads,
+- transfer job page and status polling fragment.

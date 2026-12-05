@@ -86,9 +86,9 @@ func Dial(ctx context.Context, s Settings) (*imapclient.Client, error) {
 	return c, nil
 }
 
-// watch closes the client when the context is cancelled. Call the returned
+// Watch closes the client when the context is cancelled. Call the returned
 // function when the client is closed normally.
-func watch(ctx context.Context, c *imapclient.Client) func() {
+func Watch(ctx context.Context, c *imapclient.Client) func() {
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -136,7 +136,7 @@ func TestConnection(ctx context.Context, s Settings) ([]FolderInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	stop := watch(ctx, c)
+	stop := Watch(ctx, c)
 	defer func() {
 		stop()
 		_ = c.Logout().Wait()

@@ -1,0 +1,15 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Transfer #{{.Data.Job.ID}}</h2>
+      <p class="sub">{{.Data.SourceLabel}} → {{.Data.TargetLabel}}</p>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="/transfer">Back to transfers</a>
+  </div>
+
+  <div id="job-status" hx-get="/transfer/{{.Data.Job.ID}}/status" hx-trigger="every 2s" hx-swap="innerHTML">
+    {{template "transfer_status" .Data}}
+  </div>
+</section>
+{{end}}

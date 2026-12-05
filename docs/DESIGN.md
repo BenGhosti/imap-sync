@@ -4,10 +4,11 @@
 Maildir storage, keeps a searchable metadata index and exposes a small,
 securely authenticated web UI for accounts, sync control and transfer/export.
 
-> **Implementation status (v0.2.0):** foundation, authentication, account CRUD,
-> folder selection, pull-only sync, the scheduler, Maildir storage and dashboard
-> statistics are implemented. Transfer and EML/MBOX import/export are planned
-> for the next milestone.
+> **Implementation status (v0.3.0):** foundation, authentication, account CRUD,
+> folder selection, pull-only sync, the scheduler, Maildir storage, dashboard
+> statistics, transfer to another IMAP account and MBOX/EML/ZIP export are
+> implemented. File import and an in-app backup command are intentionally not
+> part of the app.
 
 ## Decisions
 
@@ -122,13 +123,19 @@ See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) for the detailed review.
 - Transfer/export selects by account, folder and date range.
 - The SQLite index powers dedupe, statistics and selection—not content display.
 
-### Import / export / transfer *(planned)*
-- Export: folder/account as `.mbox` or `.zip`, single message as `.eml`.
-- Import: `.eml`/`.mbox` into a local account/folder.
-- Transfer: archived mail via IMAP APPEND into another account/folder with:
-  - dedupe by `Message-ID` plus SHA-256 fallback,
-  - dry-run/preview and selection by account/folder/date,
-  - progress and result log.
+### Import / export / transfer
+
+- **Export (implemented):** folder as mboxrd `.mbox`, account as ZIP with one
+  `.mbox` per folder, or account as ZIP with one `.eml` per message.
+- **Transfer (implemented):** archived mail via IMAP APPEND into another
+  configured account/folder with:
+  - dedupe by `Message-ID` against the target folder,
+  - dry-run/preview and optional date range,
+  - target folder creation and a background job with progress/result.
+- **Import:** not implemented by design; add the source mailbox as an IMAP
+  account and sync it.
+- **Online backup:** not implemented by design; use the Unraid appdata backup
+  or a stopped-container copy.
 
 ## Unraid specifics
 
@@ -163,9 +170,8 @@ updates without full page reloads.
 3. ~~Account CRUD, credential encryption, connection test with folder
    checkboxes.~~
 4. ~~Sync engine, scheduler, progress/logs, Maildir, SQLite index.~~
-5. ~~Dashboard statistics, account status and folder metadata~~; transfer/export
-   selection by account/folder/date *(next)*.
-6. EML/MBOX/ZIP import/export and IMAP APPEND with dedupe.
+5. ~~Dashboard statistics, account status and folder metadata.~~
+6. ~~Transfer to another IMAP account and MBOX/EML/ZIP export.~~
 7. Hardening, tests, Compose/Unraid docs, backup guidance *(ongoing)*.
 
 ## Non-goals
@@ -174,3 +180,5 @@ updates without full page reloads.
 - Rendering mail HTML or attachments in the browser.
 - Sending mail.
 - Two-way sync or server-side deletion.
+- File import (use IMAP accounts) and an in-app backup command (use appdata
+  backup).

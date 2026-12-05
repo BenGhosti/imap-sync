@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -268,5 +269,30 @@ func TestAccountCreateConnectionTestAndSync(t *testing.T) {
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("stored file missing: %v", err)
 		}
+	}
+
+	// Transfer and export pages render with the account in place.
+	status, body, _ = c.get("/transfer")
+	if status != http.StatusOK || !strings.Contains(body, "Transfer to another mailbox") {
+		t.Fatalf("GET /transfer = %d", status)
+	}
+	status, body, _ = c.get("/tools")
+	if status != http.StatusOK || !strings.Contains(body, "Export the local archive") {
+		t.Fatalf("GET /tools = %d", status)
+	}
+
+	// The job page and its polling fragment parse correctly.
+	payload := `{"request":{"source_folder_id":1,"target_account_id":1,"target_folder":"INBOX","dry_run":true},"source_label":"Demo / INBOX","target_label":"Demo / INBOX"}`
+	jobID, err := st.CreateJob(context.Background(), "transfer", payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ = c.get(fmt.Sprintf("/transfer/%d", jobID))
+	if status != http.StatusOK || !strings.Contains(body, "Transfer #") {
+		t.Fatalf("GET /transfer/%d = %d: %s", jobID, status, body)
+	}
+	status, body, _ = c.get(fmt.Sprintf("/transfer/%d/status", jobID))
+	if status != http.StatusOK || !strings.Contains(body, "queued") {
+		t.Fatalf("GET /transfer/%d/status = %d: %s", jobID, status, body)
 	}
 }

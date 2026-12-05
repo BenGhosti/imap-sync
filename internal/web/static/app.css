@@ -580,6 +580,22 @@ body.auth {
 .table-compact td, .table-compact th { padding: 8px 10px; }
 .badge .spinner { width: 12px; height: 12px; border-width: 1.5px; }
 
+.progress {
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #0c121d;
+  overflow: hidden;
+}
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  transition: width .3s ease;
+}
+.job-counts { display: flex; gap: 24px; flex-wrap: wrap; }
+.job-counts .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--muted-2); }
+.error-list { margin: 6px 0 0; padding-left: 18px; color: var(--danger); font-size: 12.5px; }
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 1060px) {

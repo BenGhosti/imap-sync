@@ -69,7 +69,7 @@ func SyncAccount(ctx context.Context, st *store.Store, key []byte, account *stor
 		return err
 	}
 	defer client.Close()
-	stopWatch := watch(ctx, client)
+	stopWatch := Watch(ctx, client)
 	defer stopWatch()
 
 	folders, err := st.ListSelectedFolders(ctx, account.ID)

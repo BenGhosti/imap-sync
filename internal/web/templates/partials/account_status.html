@@ -68,7 +68,7 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>Folder</th><th>Selected</th><th>Last sync</th><th>UIDVALIDITY</th><th>Last UID</th></tr>
+        <tr><th>Folder</th><th>Selected</th><th>Last sync</th><th>UIDVALIDITY</th><th>Last UID</th><th>Export</th></tr>
       </thead>
       <tbody>
         {{range .Folders}}
@@ -81,6 +81,7 @@
           <td class="small">{{formatTime .LastSyncedAt}}</td>
           <td class="mono small">{{.UIDValidity}}</td>
           <td class="mono small">{{.LastUID}}</td>
+          <td class="small"><a href="/accounts/{{.AccountID}}/folders/{{.ID}}/export.mbox">MBOX</a></td>
         </tr>
         {{end}}
       </tbody>

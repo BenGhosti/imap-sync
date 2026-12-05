@@ -7,10 +7,11 @@
 Maildir storage, encrypted credentials, and a small self-hosted web UI
 protected by a password and an authenticator app.
 
-> **Status: v0.2.0 — core archiving works.** Accounts, connection tests,
-> folder selection, manual and scheduled pull-only sync, Maildir storage and
-> sync logs are implemented. Transfer and EML/MBOX import/export are the next
-> milestone. See [Roadmap](#roadmap).
+> **Status: v0.3.0 — core archiving, transfer and export work.** Accounts,
+> connection tests, folder selection, manual and scheduled pull-only sync,
+> Maildir storage, transfer to another IMAP account and MBOX/EML/ZIP export are
+> implemented. File import is intentionally not part of the app: add the source
+> as an IMAP account and sync it instead.
 
 ## Screenshots
 
@@ -19,7 +20,11 @@ real mail):
 
 <p align="center">
   <img src="docs/screenshots/dashboard.jpg" alt="Dashboard with account statistics" width="48%">
-  <img src="docs/screenshots/account-sync.jpg" alt="Account detail with sync status and folders" width="48%">
+  <img src="docs/screenshots/account-sync.jpg" alt="Account detail with sync status, folders and export buttons" width="48%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/transfer.jpg" alt="Transfer job with deduplication result" width="60%">
 </p>
 
 <p align="center">
@@ -40,7 +45,7 @@ imap-sync is a single container that keeps a quiet, local archive:
 
 ## Features
 
-Working in v0.2.0:
+Working in v0.3.0:
 
 - First-run wizard: admin account, TOTP QR code, one-time recovery codes.
 - Login with password + TOTP, server-side sessions, rotation after 2FA.
@@ -52,6 +57,11 @@ Working in v0.2.0:
   sync history.
 - Manual first sync and a per-account interval for scheduled runs.
 - Dashboard statistics, account/server status and recent sync runs.
+- **Transfer** the local archive to another configured IMAP account via
+  APPEND, with dry run, date range, target folder creation and Message-ID
+  dedupe.
+- **Export** a folder as MBOX, an account as ZIP with MBOX per folder, or an
+  account as ZIP with EML per message.
 - Argon2id password hashing, AES-256-GCM credential sealing, CSRF protection,
   login rate limiting, strict security headers.
 - Responsive, dependency-free web UI (Go templates + HTMX).
@@ -59,11 +69,13 @@ Working in v0.2.0:
   `/mnt/user/appdata/imap-sync`).
 - Backup and restore documentation.
 
-Planned:
+Not included by design:
 
-- Transfer archived mail to another IMAP account (APPEND with dedupe).
-- EML/MBOX/ZIP import and export.
-- A consistent online backup command.
+- File import (EML/MBOX). Add the source to imap-sync as an IMAP account and
+  sync it.
+- An online backup command. Use the Unraid appdata backup or stop the
+  container for a consistent SQLite copy.
+- A message list or mail viewer.
 
 ## Quick start
 
@@ -204,9 +216,9 @@ docker build -t imap-sync:local .
 - [x] Account CRUD, encrypted credentials, connection test, folder checkboxes.
 - [x] Incremental sync engine, scheduler, progress and logs.
 - [x] Dashboard statistics, account status and folder metadata.
-- [ ] Transfer to another IMAP account with dedupe.
-- [ ] EML/MBOX/ZIP import and export.
-- [ ] Consistent online backup command and final hardening.
+- [x] Transfer to another IMAP account with dedupe and dry run.
+- [x] Folder MBOX and account ZIP (MBOX/EML) export.
+- [ ] Optional hardening and maintenance as the project evolves.
 
 ## Documentation
 

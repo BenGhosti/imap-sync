@@ -1,8 +1,9 @@
 # Unraid deployment
 
-> **v0.2.0 — core archiving works.** Accounts, connection tests, folder
-> selection, manual and scheduled pull-only sync, Maildir storage and sync logs
-> are implemented. Transfer and EML/MBOX import/export are the next milestone.
+> **v0.3.0 — archiving, transfer and export work.** Accounts, folder
+> selection, manual/scheduled pull-only sync, transfer to another IMAP account
+> and MBOX/EML/ZIP export are implemented. File import and an in-app backup
+> command are intentionally not included.
 
 ## Requirements
 
@@ -83,6 +84,28 @@ On the first visit the app redirects to `/setup`:
 The account detail page polls the sync status and shows new/total messages,
 UIDVALIDITY, the last UID and recent runs.
 
+## Transfer and export
+
+**Transfer** copies messages from the local archive into another configured
+IMAP account:
+
+1. Open **Transfer**.
+2. Choose the local source folder, target account and target folder.
+3. Optionally set a date range. Keep **Preview only** checked for a dry run.
+4. Start; the job page shows progress and how many messages were appended,
+   skipped (already present by Message-ID) or failed.
+5. Uncheck the preview and start again to append for real. Create-folder is
+   enabled by default.
+
+**Export** is available on the account page:
+
+- **ZIP (MBOX)** — one `.mbox` per folder.
+- **ZIP (EML)** — one `.eml` per message, grouped by folder.
+- **MBOX** in each folder row — just that folder.
+
+There is no file import. Add the source mailbox as an IMAP account and sync it
+instead. There is also no in-app backup command; use the Unraid appdata backup.
+
 ## Port conflicts
 
 If `8090` is also taken, pick another free port and change `APP_PORT` in
@@ -162,10 +185,11 @@ See [BACKUP.md](BACKUP.md) for restore steps and a 3-2-1 strategy.
 
 ## Current limitations
 
-- Transfer to another IMAP account and EML/MBOX/ZIP import/export are not
-  implemented yet (v0.3 milestone).
+- File import (EML/MBOX) is intentionally not implemented; add the source as
+  an IMAP account instead.
+- No in-app backup command; the Unraid appdata backup or a stopped-container
+  copy is the supported strategy.
 - No Unraid Docker XML template; deployment is Compose-only.
-- No online backup command; stop the container for a consistent database copy.
 - HTTP is LAN-only by design.
 
 See the main [README](../README.md), [design notes](DESIGN.md) and

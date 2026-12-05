@@ -80,5 +80,11 @@ func (s *Store) MarkInterrupted(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE sync_runs SET status = 'error', error = 'interrupted by restart', finished_at = ?
 		 WHERE status = 'running'`, nowUnix())
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
+		`UPDATE jobs SET status = 'error', error = 'interrupted by restart', finished_at = ?
+		 WHERE status IN ('queued', 'running')`, nowUnix())
 	return err
 }

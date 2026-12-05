@@ -48,3 +48,33 @@ func (s *Store) CountMessagesForFolder(ctx context.Context, folderID int64) (int
 		`SELECT COUNT(1) FROM messages WHERE folder_id = ?`, folderID).Scan(&n)
 	return n, err
 }
+
+// ListMessagesForFolder returns the indexed messages of a folder ordered by UID.
+// since/until are unix seconds; 0 means no bound.
+func (s *Store) ListMessagesForFolder(ctx context.Context, folderID, since, until int64) ([]*Message, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, account_id, folder_id, uid, message_id, subject, from_addr, to_addr,
+		        COALESCE(sent_at, 0), size, flags, path, sha256, created_at
+		 FROM messages
+		 WHERE folder_id = ?
+		   AND (? = 0 OR COALESCE(sent_at, 0) >= ?)
+		   AND (? = 0 OR COALESCE(sent_at, 0) <= ?)
+		 ORDER BY uid`,
+		folderID, since, since, until, until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*Message
+	for rows.Next() {
+		var m Message
+		if err := rows.Scan(&m.ID, &m.AccountID, &m.FolderID, &m.UID, &m.MessageID,
+			&m.Subject, &m.FromAddr, &m.ToAddr, &m.SentAt, &m.Size, &m.Flags,
+			&m.Path, &m.SHA256, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, &m)
+	}
+	return out, rows.Err()
+}

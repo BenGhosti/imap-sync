@@ -1,0 +1,40 @@
+{{define "transfer_status"}}
+<div class="status-card">
+  <div class="status-head">
+    <div class="row gap-sm">
+      {{if eq .Job.Status "done"}}<span class="badge badge-ok">done</span>
+      {{else if eq .Job.Status "error"}}<span class="badge badge-error">error</span>
+      {{else if eq .Job.Status "running"}}<span class="badge badge-info"><span class="spinner"></span> running</span>
+      {{else}}<span class="badge">queued</span>{{end}}
+      {{if .Result}}{{if .Result.DryRun}}<span class="badge badge-info">preview</span>{{end}}{{end}}
+      <span class="muted small">{{.Job.Progress}} / {{.Job.Total}} messages</span>
+    </div>
+    <span class="muted small">{{if .Job.StartedAt}}started {{formatTime .Job.StartedAt}}{{end}}{{if .Job.FinishedAt}} · finished {{formatTime .Job.FinishedAt}}{{end}}</span>
+  </div>
+
+  <div class="progress"><div class="progress-bar" style="width:{{.Progress}}%"></div></div>
+
+  {{if .Result}}
+  <div class="job-counts">
+    <div><div class="label">Total</div><div class="strong">{{.Result.Total}}</div></div>
+    <div><div class="label">Appended</div><div class="strong">{{.Result.Appended}}</div></div>
+    <div><div class="label">Skipped</div><div class="strong">{{.Result.Skipped}}</div></div>
+    <div><div class="label">Failed</div><div class="strong">{{.Result.Failed}}</div></div>
+  </div>
+  {{end}}
+
+  {{if .Job.Error}}<div class="alert alert-error">{{.Job.Error}}</div>{{end}}
+  {{if .Result}}{{if .Result.Errors}}
+  <div>
+    <div class="label">Errors</div>
+    <ul class="error-list">{{range .Result.Errors}}<li>{{.}}</li>{{end}}</ul>
+  </div>
+  {{end}}{{end}}
+
+  {{if eq .Job.Status "running"}}
+  <p class="hint">The transfer continues if you leave this page. Messages already present in the target folder are skipped by Message-ID.</p>
+  {{else if eq .Job.Status "done"}}
+  <p class="hint">Done. The local archive was not modified.</p>
+  {{end}}
+</div>
+{{end}}

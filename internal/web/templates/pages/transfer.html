@@ -3,35 +3,102 @@
   <div class="card-head">
     <div>
       <h2>Transfer to another mailbox</h2>
-      <p class="sub">Push archived messages into a different IMAP account with IMAP APPEND.</p>
+      <p class="sub">Copy messages from the local archive into another configured IMAP account with APPEND. The source archive and the target mailbox are never deleted.</p>
     </div>
-    <span class="badge badge-info">planned · v0.3</span>
   </div>
+
+  {{if and .Data.SourceChoices .Data.Accounts}}
+  <form method="post" action="/transfer" class="stack">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+    <div class="form-grid">
+      <label class="field">
+        <span class="label">Source folder (local archive)</span>
+        <select class="input" name="source" required>
+          <option value="">Choose a folder…</option>
+          {{range .Data.SourceChoices}}
+          <option value="{{.FolderID}}">{{.Label}}</option>
+          {{end}}
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">Target account</span>
+        <select class="input" name="target_account" required>
+          <option value="">Choose an account…</option>
+          {{range .Data.Accounts}}
+          <option value="{{.ID}}">{{.Name}} — {{.Email}}</option>
+          {{end}}
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">Target folder</span>
+        <input class="input" name="target_folder" list="target-folders" value="INBOX" required>
+        <datalist id="target-folders">
+          {{range .Data.TargetFolders}}<option value="{{.}}">{{end}}
+        </datalist>
+        <span class="hint">Must exist on the target server unless “create if missing” is checked.</span>
+      </label>
+      <label class="field">
+        <span class="label">Created between (optional)</span>
+        <div class="row gap-sm">
+          <input class="input" type="date" name="since" aria-label="Since">
+          <input class="input" type="date" name="until" aria-label="Until">
+        </div>
+      </label>
+    </div>
+
+    <label class="checkline">
+      <input class="checkbox" type="checkbox" name="dry_run" value="1" checked>
+      <span>Preview only (dry run) — count what would be appended without changing the target</span>
+    </label>
+    <label class="checkline">
+      <input class="checkbox" type="checkbox" name="create_folder" value="1" checked>
+      <span>Create the target folder if it does not exist</span>
+    </label>
+
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-primary" type="submit">Start transfer</button>
+    </div>
+  </form>
+  {{else}}
   <div class="empty">
     <div class="empty-icon">{{template "icon-transfer"}}</div>
-    <h3>Transfer engine planned for v0.3</h3>
-    <p>This page will let you choose a source account/folder/date range, a target account/folder, preview what would be appended and then run the transfer with a progress log.</p>
+    <h3>No source or target yet</h3>
+    <p>Add at least one account and load its folders with “Test connection”. The target account must be configured here as well.</p>
+    <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>
+  {{end}}
 </section>
 
-<section class="grid-2">
-  <div class="card">
-    <div class="card-head"><div><h2>Safety rules</h2></div></div>
-    <ul class="feature-list">
-      <li><span class="tick">✓</span> Dry run first — shows counts and duplicates</li>
-      <li><span class="tick">✓</span> Dedupe by <code>Message-ID</code>, fallback SHA-256</li>
-      <li><span class="tick">✓</span> Never deletes the local archive copy</li>
-      <li><span class="tick">✓</span> One target folder per run</li>
-    </ul>
+<section class="card">
+  <div class="card-head">
+    <div><h2>Recent transfers</h2><p class="sub">Background jobs with progress and result.</p></div>
+    <a class="btn btn-ghost btn-sm" href="/transfer">Refresh</a>
   </div>
-  <div class="card">
-    <div class="card-head"><div><h2>Planned options</h2></div></div>
-    <ul class="feature-list">
-      <li><span class="tick">✓</span> Source: account + folder + optional date range</li>
-      <li><span class="tick">✓</span> Target: account + folder (auto-create optional)</li>
-      <li><span class="tick">✓</span> Batch size and retry with backoff</li>
-      <li><span class="tick">✓</span> Resume after interruption via job log</li>
-    </ul>
+  {{if .Data.Jobs}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Job</th><th>Created</th><th>Status</th><th>Progress</th><th></th></tr></thead>
+      <tbody>
+        {{range .Data.Jobs}}
+        <tr>
+          <td class="mono small">#{{.ID}}</td>
+          <td class="small">{{formatTime .CreatedAt}}</td>
+          <td>
+            {{if eq .Status "done"}}<span class="badge badge-ok">done</span>
+            {{else if eq .Status "error"}}<span class="badge badge-error">error</span>
+            {{else if eq .Status "running"}}<span class="badge badge-info"><span class="spinner"></span> running</span>
+            {{else}}<span class="badge">queued</span>{{end}}
+          </td>
+          <td class="small mono">{{.Progress}} / {{.Total}}</td>
+          <td class="text-right"><a class="btn btn-ghost btn-sm" href="/transfer/{{.ID}}">Open</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
   </div>
+  {{else}}
+  <p class="hint">No transfers yet.</p>
+  {{end}}
 </section>
 {{end}}

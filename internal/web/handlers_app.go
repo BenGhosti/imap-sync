@@ -49,16 +49,9 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleTransfer(w http.ResponseWriter, r *http.Request) {
-	s.renderApp(w, r, "transfer", PageData{
-		Title:  "Transfer",
-		Active: "transfer",
-	})
-}
-
 func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 	s.renderApp(w, r, "tools", PageData{
-		Title:  "Import / Export",
+		Title:  "Export",
 		Active: "tools",
 	})
 }

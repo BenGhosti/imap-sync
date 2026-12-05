@@ -4,6 +4,42 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-06
+
+Transfer and export release: move archived mail into another IMAP account or
+take it out as MBOX/EML/ZIP.
+
+### Added
+
+- Transfer from the local archive to another configured IMAP account using
+  IMAP APPEND.
+- Dry-run preview with source/target labels, optional date range, target
+  folder creation and Message-ID deduplication.
+- Background transfer jobs with progress, counts (total/appended/skipped/
+  failed), a result summary and a live job page.
+- Folder export as mboxrd-style `.mbox`.
+- Account export as ZIP with one `.mbox` per folder.
+- Account export as ZIP with one `.eml` per message, grouped by folder.
+- Export links on the account page and a dedicated export overview.
+- Screenshots for the transfer job and the updated account page.
+
+### Security
+
+- Transfer only APPENDs to the chosen target; it never deletes from the source
+  archive or the target mailbox.
+- Message-IDs are collected from the target folder before appending, so repeat
+  runs skip messages that already exist.
+- Exports are authenticated downloads; MBOX body lines starting with `From `
+  are escaped, and ZIP entry names use normalized folder slugs.
+- `gosec`: 0 findings; `govulncheck`: no known vulnerabilities.
+
+### Not included
+
+- File import (EML/MBOX). Add the source as an IMAP account and sync instead.
+- An online backup command. Use the Unraid appdata backup or stop the container
+  for a consistent SQLite copy.
+- Message list/viewer (deliberately out of scope).
+
 ## [0.2.0] - 2026-12-06
 
 Core IMAP archiving release: accounts, folder selection, pull-only sync,

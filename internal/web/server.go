@@ -37,28 +37,30 @@ const (
 
 // Server holds all dependencies of the web layer.
 type Server struct {
-	cfg       config.Config
-	store     *store.Store
-	key       []byte
-	log       *slog.Logger
-	version   string
-	limiter   *loginLimiter
-	ipLimiter *loginLimiter
-	dummyPwd  string
-	sync      *syncmgr.Manager
+	cfg         config.Config
+	store       *store.Store
+	key         []byte
+	log         *slog.Logger
+	version     string
+	limiter     *loginLimiter
+	ipLimiter   *loginLimiter
+	dummyPwd    string
+	sync        *syncmgr.Manager
+	transferSem chan struct{}
 }
 
 // New constructs the web server.
 func New(cfg config.Config, st *store.Store, key []byte, log *slog.Logger, version string) *Server {
 	s := &Server{
-		cfg:       cfg,
-		store:     st,
-		key:       key,
-		log:       log,
-		version:   version,
-		limiter:   newLoginLimiter(maxLoginTries, loginWindow, lockoutTime),
-		ipLimiter: newLoginLimiter(maxIPLoginTries, loginWindow, lockoutTime),
-		sync:      syncmgr.New(st, key, cfg.DataDir, log, cfg.SyncConcurrency),
+		cfg:         cfg,
+		store:       st,
+		key:         key,
+		log:         log,
+		version:     version,
+		limiter:     newLoginLimiter(maxLoginTries, loginWindow, lockoutTime),
+		ipLimiter:   newLoginLimiter(maxIPLoginTries, loginWindow, lockoutTime),
+		sync:        syncmgr.New(st, key, cfg.DataDir, log, cfg.SyncConcurrency),
+		transferSem: make(chan struct{}, 1),
 	}
 	// Used to keep failed logins for unknown users roughly as expensive as
 	// failed logins for existing users.
@@ -99,7 +101,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /accounts/{id}/delete", s.handleAccountDelete)
 	mux.HandleFunc("POST /accounts/{id}/sync", s.handleAccountSync)
 	mux.HandleFunc("GET /accounts/{id}/status", s.handleAccountStatus)
+	mux.HandleFunc("GET /accounts/{id}/export.zip", s.handleAccountExportZIP)
+	mux.HandleFunc("GET /accounts/{id}/export-eml.zip", s.handleAccountExportEMLZIP)
+	mux.HandleFunc("GET /accounts/{id}/folders/{folderID}/export.mbox", s.handleFolderExportMBOX)
 	mux.HandleFunc("GET /transfer", s.handleTransfer)
+	mux.HandleFunc("POST /transfer", s.handleTransferCreate)
+	mux.HandleFunc("GET /transfer/{id}", s.handleTransferJob)
+	mux.HandleFunc("GET /transfer/{id}/status", s.handleTransferStatus)
 	mux.HandleFunc("GET /tools", s.handleTools)
 	mux.HandleFunc("GET /settings", s.handleSettings)
 	mux.HandleFunc("POST /settings/password", s.handlePasswordChange)

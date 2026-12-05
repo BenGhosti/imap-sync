@@ -64,8 +64,8 @@ docker start imap-sync
 Sign in again in the browser. The admin account, 2FA settings and sessions come
 from the database.
 
-## Planned addition
+## No in-app backup command
 
-An `imap-sync backup` command (SQLite `VACUUM INTO` plus an optional ZIP of the
-Maildirs) is planned so the database can be copied consistently while the
-container is running.
+imap-sync deliberately has no backup command. The Unraid appdata backup (or a
+stopped-container copy) is the supported strategy, so there is no second backup
+path with its own retention and encryption rules to maintain.
