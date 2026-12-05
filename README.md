@@ -34,7 +34,7 @@ transfer/export tools.
 ```bash
 cp .env.example .env
 # edit APPDATA_DIR, TZ, PUID/PGID if needed
-docker compose up -d
+docker compose up -d --build
 ```
 
 Then open `http://<unraid-ip>:8080` and complete the first-run wizard:

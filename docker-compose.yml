@@ -2,6 +2,7 @@ name: imap-sync
 
 services:
   imap-sync:
+    build: .
     image: ghcr.io/benghosti/imap-sync:${IMAGE_TAG:-latest}
     container_name: imap-sync
     restart: unless-stopped
