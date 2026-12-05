@@ -62,6 +62,9 @@ Open `http://<host>:8080` and complete the first-run wizard:
 2. scan the TOTP QR code with an authenticator app,
 3. save the recovery codes.
 
+Detailed Unraid steps, port conflicts, reverse proxy and troubleshooting:
+[docs/UNRAID.md](docs/UNRAID.md).
+
 The image is built locally (`imap-sync:local`); no container registry is
 required.
 
@@ -179,6 +182,7 @@ docker build -t imap-sync:local .
 ## Documentation
 
 - [Design notes](docs/DESIGN.md)
+- [Unraid deployment](docs/UNRAID.md)
 - [Security audit](docs/SECURITY-AUDIT.md)
 - [Backup & restore](docs/BACKUP.md)
 - [Changelog](CHANGELOG.md)
