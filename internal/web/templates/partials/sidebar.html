@@ -1,0 +1,31 @@
+{{define "sidebar"}}
+<aside class="sidebar">
+  <a class="brand" href="/">
+    {{template "logo"}}
+    <span class="brand-text">imap-sync</span>
+  </a>
+
+  <nav class="nav" aria-label="Main navigation">
+    <a class="nav-item {{if eq .Active "dashboard"}}active{{end}}" href="/">{{template "icon-dashboard"}}<span>Dashboard</span></a>
+    <a class="nav-item {{if eq .Active "accounts"}}active{{end}}" href="/accounts">{{template "icon-accounts"}}<span>Accounts</span></a>
+    <a class="nav-item {{if eq .Active "transfer"}}active{{end}}" href="/transfer">{{template "icon-transfer"}}<span>Transfer</span></a>
+    <a class="nav-item {{if eq .Active "tools"}}active{{end}}" href="/tools">{{template "icon-tools"}}<span>Import / Export</span></a>
+    <a class="nav-item {{if eq .Active "settings"}}active{{end}}" href="/settings">{{template "icon-settings"}}<span>Settings</span></a>
+  </nav>
+
+  <div class="sidebar-foot">
+    <div class="user-chip">
+      <div class="avatar">{{initial .User.Username}}</div>
+      <div class="user-meta">
+        <div class="user-name">{{.User.Username}}</div>
+        <div class="user-role">Administrator</div>
+      </div>
+    </div>
+    <form method="post" action="/logout">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button class="btn btn-ghost btn-block" type="submit">{{template "icon-logout"}} Sign out</button>
+    </form>
+    <div class="version">imap-sync {{.Version}}</div>
+  </div>
+</aside>
+{{end}}

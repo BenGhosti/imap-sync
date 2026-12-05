@@ -1,0 +1,32 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>{{.Title}} · imap-sync</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="auth">
+  <div class="auth-bg" aria-hidden="true"></div>
+  <div class="auth-wrap">
+    <a class="auth-brand" href="/">
+      {{template "logo"}}
+      <span>imap-sync</span>
+    </a>
+
+    <div class="auth-card">
+      {{if .Flash}}
+      <div class="flash flash-{{.FlashKind}}" role="status">
+        <span>{{.Flash}}</span>
+      </div>
+      {{end}}
+      {{template "content" .}}
+    </div>
+
+    <p class="auth-foot">Private IMAP archive · v{{.Version}}</p>
+  </div>
+</body>
+</html>{{end}}

@@ -1,0 +1,37 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Transfer to another mailbox</h2>
+      <p class="sub">Push archived messages into a different IMAP account with IMAP APPEND.</p>
+    </div>
+    <span class="badge badge-info">next step</span>
+  </div>
+  <div class="empty">
+    <div class="empty-icon">{{template "icon-transfer"}}</div>
+    <h3>Transfer engine not wired up yet</h3>
+    <p>This page will let you choose a source account/folder/date range, a target account/folder, preview what would be appended and then run the transfer with a progress log.</p>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><div><h2>Safety rules</h2></div></div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Dry run first — shows counts and duplicates</li>
+      <li><span class="tick">✓</span> Dedupe by <code>Message-ID</code>, fallback SHA-256</li>
+      <li><span class="tick">✓</span> Never deletes the local archive copy</li>
+      <li><span class="tick">✓</span> One target folder per run</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Planned options</h2></div></div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Source: account + folder + optional date range</li>
+      <li><span class="tick">✓</span> Target: account + folder (auto-create optional)</li>
+      <li><span class="tick">✓</span> Batch size and retry with backoff</li>
+      <li><span class="tick">✓</span> Resume after interruption via job log</li>
+    </ul>
+  </div>
+</section>
+{{end}}

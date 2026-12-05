@@ -1,0 +1,40 @@
+{{define "content"}}
+<div class="auth-head">
+  <div class="eyebrow">Step 2 of 3</div>
+  <h2>Add two-factor authentication</h2>
+  <p class="sub">Scan the QR code with an authenticator app (Aegis, 1Password, Bitwarden, Google Authenticator, …).</p>
+</div>
+
+{{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+
+<div class="totp-setup">
+  <div class="qr-box">
+    <img src="{{safeURL .Data.QR}}" width="220" height="220" alt="TOTP QR code">
+  </div>
+  <div class="totp-manual">
+    <div class="label">Can’t scan? Enter this secret manually</div>
+    <div class="secret-row">
+      <code class="secret" id="totp-secret">{{.Data.Secret}}</code>
+      <button class="btn btn-ghost btn-sm" type="button" data-copy="#totp-secret">Copy</button>
+    </div>
+    <p class="hint">Account: <strong>{{.Data.Username}}</strong> · 6 digits · 30 seconds</p>
+  </div>
+</div>
+
+<form method="post" action="/setup/2fa" class="stack" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <label class="field">
+    <span class="label">Verification code</span>
+    <input class="input code-input" type="text" name="code" inputmode="numeric" pattern="[0-9 ]{6,8}"
+           maxlength="8" placeholder="000 000" required autofocus>
+    <span class="hint">Enter the current 6-digit code to prove the app is set up.</span>
+  </label>
+  <button class="btn btn-primary btn-block" type="submit">Verify and finish</button>
+</form>
+
+<div class="steps">
+  <div class="step done"><b>✓</b><span>Account</span></div>
+  <div class="step active"><b>2</b><span>2FA</span></div>
+  <div class="step"><b>3</b><span>Recovery</span></div>
+</div>
+{{end}}

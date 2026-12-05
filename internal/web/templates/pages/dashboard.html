@@ -1,0 +1,104 @@
+{{define "content"}}
+<section class="stat-grid">
+  <div class="card stat">
+    <div class="stat-label">Accounts</div>
+    <div class="stat-value">{{.Data.Stats.Accounts}}</div>
+    <div class="stat-sub">{{.Data.Stats.Enabled}} active</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Archived messages</div>
+    <div class="stat-value">{{.Data.Stats.Messages}}</div>
+    <div class="stat-sub">metadata index</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Maildir storage</div>
+    <div class="stat-value">{{humanSize .Data.Stats.StorageBytes}}</div>
+    <div class="stat-sub">on disk</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-label">Last sync</div>
+    <div class="stat-value stat-value-sm">{{formatTime .Data.Stats.LastSyncAt}}</div>
+    <div class="stat-sub">pull-only</div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>IMAP accounts</h2>
+      <p class="sub">Pull-only archive. The source mailbox is never modified by a sync.</p>
+    </div>
+    <a class="btn btn-primary" href="/accounts">Manage accounts</a>
+  </div>
+
+  {{if .Data.Accounts}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Server</th>
+          <th>Status</th>
+          <th>Last sync</th>
+          <th>Interval</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Data.Accounts}}
+        <tr>
+          <td>
+            <div class="strong">{{.Name}}</div>
+            <div class="muted small">{{.Email}}</div>
+          </td>
+          <td class="mono small">{{.Host}}:{{.Port}}</td>
+          <td>
+            {{if .Enabled}}
+              {{if eq .LastSyncStatus "ok"}}<span class="badge badge-ok">ok</span>
+              {{else if eq .LastSyncStatus "error"}}<span class="badge badge-error">error</span>
+              {{else if eq .LastSyncStatus "running"}}<span class="badge badge-info">running</span>
+              {{else}}<span class="badge">ready</span>{{end}}
+            {{else}}<span class="badge badge-muted">paused</span>{{end}}
+          </td>
+          <td class="small">{{formatTime .LastSyncAt}}</td>
+          <td class="small">{{.SyncIntervalMinutes}} min</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty">
+    <div class="empty-icon">{{template "icon-accounts"}}</div>
+    <h3>No IMAP accounts yet</h3>
+    <p>The archive is ready. Add your first mailbox on the Accounts page; credentials are encrypted with the key in <code>appdata</code>.</p>
+    <a class="btn btn-primary" href="/accounts">Go to accounts</a>
+  </div>
+  {{end}}
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <div><h2>How it works</h2><p class="sub">A calm, boring backup.</p></div>
+    </div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Mails are stored as Maildir, one file per message.</li>
+      <li><span class="tick">✓</span> Incremental sync by UID — no full re-download.</li>
+      <li><span class="tick">✓</span> Deleting on the server never touches the archive.</li>
+      <li><span class="tick">✓</span> Transfer and export only run when you start them.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <div><h2>Security</h2><p class="sub">Small surface, strong defaults.</p></div>
+    </div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Admin login with password and TOTP 2FA.</li>
+      <li><span class="tick">✓</span> IMAP passwords sealed with AES-256-GCM.</li>
+      <li><span class="tick">✓</span> Sessions server-side, rotated after 2FA.</li>
+      <li><span class="tick">!</span> HTTP is LAN-only. Use a VPN for remote access.</li>
+    </ul>
+  </div>
+</section>
+{{end}}

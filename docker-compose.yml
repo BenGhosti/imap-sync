@@ -1,0 +1,35 @@
+name: imap-sync
+
+services:
+  imap-sync:
+    build: .
+    image: imap-sync:local
+    container_name: imap-sync
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    environment:
+      PUID: ${PUID:-99}
+      PGID: ${PGID:-100}
+      UMASK: ${UMASK:-002}
+      TZ: ${TZ:-Europe/Berlin}
+      DATA_DIR: /data
+      PORT: "8080"
+      # Set to 1 only when a TLS reverse proxy is in front of the app.
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      SYNC_CONCURRENCY: ${SYNC_CONCURRENCY:-2}
+    volumes:
+      - ${APPDATA_DIR:-/mnt/user/appdata/imap-sync}:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    # Uncomment when using a reverse proxy on the same Docker network.
+    # networks:
+    #   - proxy
+#
+# networks:
+#   proxy:
+#     external: true

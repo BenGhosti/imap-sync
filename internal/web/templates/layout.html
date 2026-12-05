@@ -1,0 +1,38 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>{{.Title}} · imap-sync</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="app">
+  <div class="shell">
+    {{template "sidebar" .}}
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1>{{.Title}}</h1>
+        </div>
+        <div class="topbar-meta">
+          <span class="stat-dot" title="Web UI is running"></span>
+          <span>local archive</span>
+        </div>
+      </header>
+      <main class="content">
+        {{if .Flash}}
+        <div class="flash flash-{{.FlashKind}}" role="status" data-autohide>
+          <span>{{.Flash}}</span>
+          <button class="flash-close" type="button" aria-label="Dismiss" data-dismiss>&times;</button>
+        </div>
+        {{end}}
+        {{template "content" .}}
+      </main>
+    </div>
+  </div>
+</body>
+</html>{{end}}

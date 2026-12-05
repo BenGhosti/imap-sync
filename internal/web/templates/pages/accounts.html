@@ -1,0 +1,57 @@
+{{define "content"}}
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Mailbox accounts</h2>
+      <p class="sub">One entry per IMAP login. Multiple folders per account are supported.</p>
+    </div>
+    <span class="badge badge-info">next step</span>
+  </div>
+
+  {{if .Data}}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Account</th><th>Server</th><th>Status</th><th>Last sync</th><th></th></tr></thead>
+      <tbody>
+        {{range .Data}}
+        <tr>
+          <td><div class="strong">{{.Name}}</div><div class="muted small">{{.Email}}</div></td>
+          <td class="mono small">{{.Host}}:{{.Port}}</td>
+          <td>{{if .Enabled}}<span class="badge badge-ok">enabled</span>{{else}}<span class="badge badge-muted">paused</span>{{end}}</td>
+          <td class="small">{{formatTime .LastSyncAt}}</td>
+          <td><span class="badge">details soon</span></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="empty">
+    <div class="empty-icon">{{template "icon-accounts"}}</div>
+    <h3>Account setup is the next build step</h3>
+    <p>Foundation, login and TOTP are in place. The next milestone adds the account form, encrypted credentials, connection test and folder selection.</p>
+  </div>
+  {{end}}
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><div><h2>Planned for this page</h2></div></div>
+    <ul class="feature-list">
+      <li><span class="tick">＋</span> Add / edit / delete accounts</li>
+      <li><span class="tick">✓</span> Connection test before saving</li>
+      <li><span class="tick">✓</span> Folder include / exclude rules</li>
+      <li><span class="tick">✓</span> Per-account interval and manual sync</li>
+    </ul>
+  </div>
+  <div class="card">
+    <div class="card-head"><div><h2>Credential handling</h2></div></div>
+    <ul class="feature-list">
+      <li><span class="tick">✓</span> Username and password sealed with AES-256-GCM</li>
+      <li><span class="tick">✓</span> Key file in <code>appdata/secrets.key</code></li>
+      <li><span class="tick">✓</span> Passwords never sent back to the browser</li>
+      <li><span class="tick">✓</span> appdata backup contains everything needed</li>
+    </ul>
+  </div>
+</section>
+{{end}}

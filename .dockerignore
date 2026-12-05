@@ -1,0 +1,13 @@
+.git
+.github
+.gitignore
+.gitattributes
+bin
+tmp
+data
+.dev-data
+.env
+*.exe
+*.log
+docs
+README.md

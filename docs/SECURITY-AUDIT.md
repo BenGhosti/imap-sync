@@ -1,0 +1,153 @@
+# Security audit — v0.1.0
+
+**Date:** 2026-12-05  
+**Scope:** commit at v0.1.0 (foundation + authentication), container
+configuration and documentation.  
+**Auditor:** internal review during development.  
+**Status:** no open critical or high findings.
+
+## Executive summary
+
+The v0.1.0 code base is small and uses standard library primitives plus three
+dependencies (`modernc.org/sqlite`, `pquerna/otp`, `golang.org/x/crypto`). The
+review found no critical or high-severity issues. Several medium/low issues were
+fixed before the release:
+
+- request body and header size limits,
+- a first-run race that could create more than one admin,
+- TOTP code replay within the validity window,
+- unbounded password input,
+- per-IP rate limiting in addition to per-account limiting,
+- an Origin check on unsafe requests,
+- database file permissions.
+
+The remaining items are accepted risks tied to the deployment model (LAN HTTP,
+key stored next to the database, single admin). They are documented below and in
+the README.
+
+## Method
+
+- Manual review of every Go file, SQL migration, template and shell script.
+- `go vet ./...`
+- `go test ./...` (includes the complete setup, login, 2FA, logout and CSRF
+  flows)
+- `govulncheck ./...`
+- `gosec ./...`
+- Dependency review (`go.mod`, `go.sum`).
+
+## Threat model
+
+| Asset | Threat |
+|---|---|
+| IMAP credentials | Database or appdata theft, log leakage, browser exfiltration |
+| Mail archive | Ransomware, accidental deletion, unauthorized local access |
+| Admin session | XSS, CSRF, session theft, brute force, phishing of TOTP |
+| Host | Container escape, privilege escalation, resource exhaustion |
+| Supply chain | Vulnerable Go modules, malicious dependency update |
+
+Assumed deployment: a trusted LAN or VPN, a single administrator, Unraid with
+`appdata` not exposed over SMB. The app is not designed to be exposed directly
+to the public internet.
+
+## Findings
+
+| ID | Severity | Status | Finding and resolution |
+|---|---|---|---|
+| AUD-01 | Medium | Fixed | No request body limit allowed memory/CPU exhaustion. Added `http.MaxBytesReader` (2 MiB) and `MaxHeaderBytes` (64 KiB). File uploads will get a separate, larger limit in the import milestone. |
+| AUD-02 | Medium | Fixed | Two concurrent first-run requests could create two admin rows. `CreateUser` now uses `INSERT ... WHERE NOT EXISTS (SELECT 1 FROM users)` and returns `ErrAlreadySetup`; the setup handler redirects to `/login`. Covered by a test. |
+| AUD-03 | Low | Fixed | A TOTP code could be replayed during its 30-second window. The app now records `totp_last_step` and accepts a step only if it is newer (atomic `UPDATE ... WHERE totp_last_step < ?`). Covered by a test. |
+| AUD-04 | Low | Fixed | Password input was unbounded. Argon2 now rejects inputs over 1024 bytes; verification returns `false` early. |
+| AUD-05 | Low | Fixed | Login limiting was bound to IP + username, allowing username spraying. Added a per-IP bucket (20 attempts / 15 min) next to the per-account bucket (5 / 15 min). |
+| AUD-06 | Low | Fixed | CSRF protection relied on tokens only. Unsafe requests now also reject a present `Origin` header that does not match the request host (or trusted `X-Forwarded-Host`). |
+| AUD-07 | Low | Fixed | The SQLite database inherited the container umask and could be group-readable. It is now chmod `0600` after opening; `secrets.key` was already `0600`. |
+| AUD-08 | Low | Fixed | HSTS was not sent behind TLS. Added `Strict-Transport-Security` when the request is HTTPS (direct or trusted proxy). |
+| AUD-09 | Info | Fixed | An unused `otpURL` helper was removed. |
+| AUD-10 | Info | Reviewed | The TOTP QR code is a `data:` URI and must bypass `html/template` URL filtering. It is generated server-side from the OTP key and never user-controlled; the template uses a narrowly scoped `safeURL` helper. |
+| AUD-11 | Low | Accepted | `style-src 'unsafe-inline'` is required for a few inline style attributes. No user-controlled values are written into styles; templates escape data. Moving to classes is a future cleanup. |
+| AUD-12 | Low | Accepted | Sessions have a fixed 12-hour lifetime and no idle timeout. Suitable for a single-admin LAN tool; a shorter TTL can be configured in code if needed. |
+| AUD-13 | Low | Accepted | Rate-limit counters are in memory and reset on restart. A restart is an operator action; persistence is not required for the threat model. |
+| AUD-14 | Info | Accepted | The app is single-admin with no roles. Multi-user support is out of scope. |
+| AUD-15 | Info | Accepted | IMAP credentials are encrypted with a key stored in the same `appdata` folder. This enables unattended restarts and complete appdata backups, but an attacker with the whole folder has both key and ciphertext. Protect the folder and backups. |
+| AUD-16 | Info | Accepted | The UI speaks plain HTTP. It is intended for LAN/VPN use; TLS belongs to a reverse proxy. The README and settings page warn about this. |
+| AUD-17 | Info | Accepted | The entrypoint starts as root to apply PUID/PGID and perform a one-time recursive `chown` of `appdata`, then drops privileges with `su-exec`. The path is trusted and comes from the container configuration. |
+| AUD-18 | Info | Accepted | Recovery codes are shown once and held in an encrypted, HttpOnly cookie for up to 10 minutes on the setup-complete page. They cannot be read by scripts. |
+| AUD-19 | Info | Accepted | No WebAuthn/hardware key; TOTP is phishable. Recovery codes mitigate lockout. WebAuthn is a possible future addition. |
+| AUD-20 | Info | Accepted | There is no persistent authentication audit log yet. Request logs include method, path, status and IP. |
+| AUD-21 | Low | Fixed | Argon2 hashing could be parallelised without bound, allowing a burst of login attempts to exhaust memory. Hashing now passes through a 4-slot semaphore (≈256 MiB worst case). |
+| AUD-22 | Info | Reviewed | `gosec` reported integer-conversion warnings for lengths already checked against `math.MaxUint32`; annotated with a justification instead of changing the proven-safe conversion. |
+
+## Positive controls
+
+- Argon2id (64 MiB, 3 iterations, 2 lanes) for password hashes, with at most
+  four concurrent hashes to bound memory use.
+- AES-256-GCM with random nonces and a version byte as AAD for credentials.
+- Session tokens are 32 random bytes; only SHA-256 hashes are stored.
+- Session ID rotation after the second factor.
+- Recovery codes use keyed HMAC-SHA256 and are consumed atomically.
+- CSRF tokens are per-session (or double-submit cookies for the login flow).
+- Strict CSP, `frame-ancestors 'none'`, `nosniff`, `no-referrer`,
+  `Permissions-Policy`, `Cross-Origin-Resource-Policy`, `noindex`.
+- No external scripts, fonts, images or CDNs; HTMX is vendored.
+- No mail bodies are rendered, so malicious HTML mail cannot execute in the UI.
+- All SQL uses placeholders.
+- HTML templates use contextual auto-escaping.
+- The container runs the app as an unprivileged PUID/PGID.
+- Health endpoint does not leak configuration.
+
+## Dependency scan
+
+`govulncheck ./...` at v0.1.0: **no vulnerabilities found**.
+
+`gosec ./...` at v0.1.0: **0 findings** after the fixes above. The scanner
+reports 14 narrowly scoped `#nosec` annotations, each with a reason in the
+code:
+
+- `G124` on cookies: `Secure` is derived from TLS or a trusted proxy at runtime,
+  which the scanner cannot evaluate statically.
+- `G203` on `safeURL`: only the server-generated TOTP QR data URI uses it.
+- `G304` on file paths: paths come from `DATA_DIR`, never from user input.
+- `G117` on the pending-setup JSON: it is AES-GCM sealed before it is stored.
+- `G115` on two integer conversions: the lengths are checked against
+  `math.MaxUint32` immediately before the conversion.
+
+## Accepted risks and deployment requirements
+
+1. **Do not expose the UI directly to the internet.** Use a VPN, or a TLS
+   reverse proxy with `TRUST_PROXY=1`.
+2. **Protect `appdata`.** It contains the key and the encrypted credentials.
+   Do not share it over SMB; keep backups encrypted.
+3. **Use a strong, unique admin password** and store recovery codes offline.
+4. **Keep the host and image updated.** Dependabot is configured for Go
+   modules, GitHub Actions and Docker base images; a CI workflow can be added
+   once the GitHub token has the `workflow` scope.
+5. **Test restores.** A backup is only useful if it restores.
+
+## Limitations
+
+- v0.1.0 does not yet implement IMAP account handling, message parsing, file
+  uploads or transfer/export. Those components must be audited when they land,
+  with particular attention to untrusted MIME data, path handling and archive
+  extraction.
+- The Docker image was not built on the audit workstation (Docker was
+  unavailable); verify it with `docker compose build`.
+- This is an internal review, not an external penetration test.
+
+## Verification checklist
+
+```bash
+gofmt -l .          # must be empty
+go vet ./...
+go test ./...
+govulncheck ./...
+docker compose build
+```
+
+Manual checks performed:
+
+- first-run wizard and QR code,
+- login without 2FA code (rejected),
+- TOTP login and recovery-code login,
+- logout and session invalidation,
+- CSRF rejection,
+- foreign-Origin rejection,
+- second admin creation rejected.
