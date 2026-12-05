@@ -1,0 +1,34 @@
+# --- Secrets / lokale Daten -------------------------------------------------
+env
+.env
+*.key
+*.pem
+data/
+appdata/
+secrets/
+*.db
+*.db-shm
+*.db-wal
+
+# --- Build / Tooling --------------------------------------------------------
+bin/
+dist/
+build/
+tmp/
+*.exe
+*.exe~
+*.test
+*.out
+coverage.*
+
+# --- Editor / OS ------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Abhaengigkeiten --------------------------------------------------------
+node_modules/
+vendor/
