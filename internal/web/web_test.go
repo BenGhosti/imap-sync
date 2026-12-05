@@ -125,6 +125,9 @@ func TestSetupLoginLogoutFlow(t *testing.T) {
 		t.Fatalf("GET /setup/2fa = %d", status)
 	}
 	secret := match(t, secretRe, body, "TOTP secret")
+	if !strings.Contains(body, "data:image/png;base64,") {
+		t.Fatal("TOTP QR code data URI missing")
+	}
 	csrf = match(t, csrfRe, body, "2fa csrf")
 	code, err := totp.GenerateCode(secret, time.Now())
 	if err != nil {

@@ -79,6 +79,7 @@ services:
 Back up the whole `appdata/imap-sync` folder. For a consistent SQLite copy,
 stop the container first (or snapshot the filesystem). Maildir files are
 append-only and safe to copy, but the database uses WAL.
+See [`docs/BACKUP.md`](docs/BACKUP.md) for restore steps and a 3-2-1 strategy.
 
 ## Security model
 

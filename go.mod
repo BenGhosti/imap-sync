@@ -1,6 +1,6 @@
 module github.com/BenGhosti/imap-sync
 
-go 1.27.4
+go 1.27
 
 require (
 	github.com/pquerna/otp v1.5.0

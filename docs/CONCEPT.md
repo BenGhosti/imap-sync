@@ -160,17 +160,19 @@ inkrementell sicherbar und notfalls mit anderen Tools lesbar.
 
 ## 7. Meilensteine
 
-1. **Fundament:** Go-Projekt, Config, DB-Migrationen, Dockerfile,
-   Compose, `.env.example`, Healthcheck.
-2. **Auth:** Setup-Wizard, Login, TOTP, Recovery-Codes, Sessions, CSRF,
-   Rate-Limit.
+1. ~~**Fundament:** Go-Projekt, Config, DB-Migrationen, Dockerfile,
+   Compose, `.env.example`, Healthcheck.~~ ✅
+2. ~~**Auth:** Setup-Wizard, Login, TOTP, Recovery-Codes, Sessions, CSRF,
+   Rate-Limit.~~ ✅
 3. **Konten:** CRUD, Credential-Verschlüsselung, Verbindungstest,
-   Ordnerliste.
+   Ordnerliste. ← als Nächstes
 4. **Sync:** Engine, Scheduler, Fortschritt/Logs, Maildir-Ablage,
    SQLite-Index, UI.
 5. **Mail-Metadaten:** Liste, Suche, Filter, Statistiken.
 6. **Import/Export/Transfer:** EML/MBOX/ZIP + IMAP-APPEND mit Dedupe.
 7. **Härtung:** Unraid-Template, Doku, Tests, Backup-Hinweise.
+
+Backup-Hinweise: [`BACKUP.md`](BACKUP.md).
 
 ---
 

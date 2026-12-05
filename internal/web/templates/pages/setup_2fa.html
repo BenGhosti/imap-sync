@@ -9,7 +9,7 @@
 
 <div class="totp-setup">
   <div class="qr-box">
-    <img src="{{.Data.QR}}" width="220" height="220" alt="TOTP QR code">
+    <img src="{{safeURL .Data.QR}}" width="220" height="220" alt="TOTP QR code">
   </div>
   <div class="totp-manual">
     <div class="label">Can’t scan? Enter this secret manually</div>
