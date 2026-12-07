@@ -107,6 +107,13 @@ source instead of an IMAP login:
    centre, client id, client secret, refresh token → **Test connection** →
    select folders → save → **Sync now**.
 
+If you prepare the token on a Windows PC, `scripts/zoho-token.ps1` does the
+exchange and verifies it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\zoho-token.ps1 -DataCentre eu
+```
+
 The refresh token is stored encrypted per account. One token covers exactly one
 mailbox; repeat the code exchange while signed in as each user. The provider
 only issues read requests, so the source mailbox is never modified. Transfers

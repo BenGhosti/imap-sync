@@ -116,6 +116,15 @@ mailboxes through the Zoho Mail REST API instead; the archive looks the same
    centre, client id, client secret, refresh token → **Test connection** →
    select folders → save → **Sync now**.
 
+On Windows, `scripts/zoho-token.ps1` does steps 3–4 for you: it takes the
+newest `self_client*.json` from `Downloads`, exchanges the code, verifies the
+token against the API and writes the three values to
+`Downloads\zoho-access.txt` (secrets are masked on the console):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\zoho-token.ps1 -DataCentre eu
+```
+
 Notes:
 
 - The grant code expires after 3–10 minutes and is single use. The refresh
