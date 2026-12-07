@@ -2,18 +2,21 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <h2>{{if .Data.IsEdit}}Edit account{{else}}Add IMAP account{{end}}</h2>
+      <h2>{{if .Data.IsEdit}}Edit account{{else}}Add mail account{{end}}</h2>
       <p class="sub">Credentials are encrypted with the app key in appdata. A sync never modifies the source mailbox.</p>
     </div>
   </div>
 
   {{if .Data.Error}}<div class="alert alert-error">{{.Data.Error}}</div>{{end}}
 
-  <form id="account-form" method="post"
+  <form id="account-form" method="post" data-provider-form
         action="{{if .Data.IsEdit}}/accounts/{{.Data.Account.ID}}{{else}}/accounts{{end}}"
         class="stack" autocomplete="off">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    {{if .Data.IsEdit}}<input type="hidden" name="account_id" value="{{.Data.Account.ID}}">{{end}}
+    {{if .Data.IsEdit}}
+      <input type="hidden" name="account_id" value="{{.Data.Account.ID}}">
+      <input type="hidden" name="provider" value="{{.Data.Account.Provider}}">
+    {{end}}
 
     <div class="form-grid">
       <label class="field">
@@ -25,19 +28,10 @@
         <input class="input" type="email" name="email" value="{{.Data.Account.Email}}" required placeholder="you@example.com">
       </label>
       <label class="field">
-        <span class="label">IMAP host</span>
-        <input class="input" name="host" value="{{.Data.Account.Host}}" required placeholder="imap.example.com">
-      </label>
-      <label class="field">
-        <span class="label">Port</span>
-        <input class="input" type="number" name="port" value="{{.Data.Account.Port}}" min="1" max="65535">
-      </label>
-      <label class="field">
-        <span class="label">Security</span>
-        <select class="input" name="security">
-          <option value="tls" {{if eq .Data.Account.Security "tls"}}selected{{end}}>Implicit TLS (usually 993)</option>
-          <option value="starttls" {{if eq .Data.Account.Security "starttls"}}selected{{end}}>STARTTLS (usually 143)</option>
-          <option value="none" {{if eq .Data.Account.Security "none"}}selected{{end}}>No TLS (not recommended)</option>
+        <span class="label">Source type</span>
+        <select class="input" name="provider" {{if .Data.IsEdit}}disabled{{end}}>
+          <option value="imap" {{if ne .Data.Account.Provider "zoho"}}selected{{end}}>IMAP (username + password)</option>
+          <option value="zoho" {{if eq .Data.Account.Provider "zoho"}}selected{{end}}>Zoho Mail API (Free plan, OAuth)</option>
         </select>
       </label>
       <label class="field">
@@ -46,17 +40,76 @@
       </label>
     </div>
 
-    <div class="form-grid">
+    <div data-provider="imap" class="stack">
+      <div class="form-grid">
+        <label class="field">
+          <span class="label">IMAP host</span>
+          <input class="input" name="host" value="{{.Data.Account.Host}}" placeholder="imap.example.com">
+        </label>
+        <label class="field">
+          <span class="label">Port</span>
+          <input class="input" type="number" name="port" value="{{.Data.Account.Port}}" min="1" max="65535">
+        </label>
+        <label class="field">
+          <span class="label">Security</span>
+          <select class="input" name="security">
+            <option value="tls" {{if eq .Data.Account.Security "tls"}}selected{{end}}>Implicit TLS (usually 993)</option>
+            <option value="starttls" {{if eq .Data.Account.Security "starttls"}}selected{{end}}>STARTTLS (usually 143)</option>
+            <option value="none" {{if eq .Data.Account.Security "none"}}selected{{end}}>No TLS (not recommended)</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-grid">
+        <label class="field">
+          <span class="label">IMAP username</span>
+          <input class="input" name="username" value="{{.Data.Username}}" autocomplete="username">
+        </label>
+        <label class="field">
+          <span class="label">IMAP password</span>
+          <input class="input" type="password" name="password" autocomplete="new-password"
+                 placeholder="{{if .Data.PasswordSet}}Leave blank to keep the current password{{else}}Password{{end}}">
+        </label>
+      </div>
+    </div>
+
+    <div data-provider="zoho" class="stack">
+      <div class="form-grid">
+        <label class="field">
+          <span class="label">Zoho data centre</span>
+          <select class="input" name="zoho_dc">
+            {{$dc := .Data.Account.ZohoDC}}
+            {{range .Data.DataCenters}}
+            <option value="{{.}}" {{if eq . $dc}}selected{{end}}>{{.}}</option>
+            {{end}}
+          </select>
+        </label>
+        <label class="field">
+          <span class="label">Zoho account id (optional)</span>
+          <input class="input" name="zoho_account_id" value="{{.Data.Account.ZohoAccountID}}" placeholder="detected automatically">
+        </label>
+      </div>
+      <div class="form-grid">
+        <label class="field">
+          <span class="label">Client ID</span>
+          <input class="input" name="zoho_client_id" value="{{.Data.ZohoClientID}}" autocomplete="off" placeholder="1000.XXXXXXXXXXXXXXXXXXXXXXXX">
+        </label>
+        <label class="field">
+          <span class="label">Client secret</span>
+          <input class="input" type="password" name="zoho_client_secret" autocomplete="new-password"
+                 placeholder="{{if .Data.ZohoSecretSet}}Leave blank to keep the stored secret{{else}}Client secret from the API console{{end}}">
+        </label>
+      </div>
       <label class="field">
-        <span class="label">IMAP username</span>
-        <input class="input" name="username" value="{{.Data.Username}}" autocomplete="username" required>
+        <span class="label">Refresh token</span>
+        <input class="input" type="password" name="zoho_refresh_token" autocomplete="new-password"
+               placeholder="{{if .Data.ZohoTokenSet}}Leave blank to keep the stored token{{else}}Refresh token minted from a Self Client grant code{{end}}">
       </label>
-      <label class="field">
-        <span class="label">IMAP password</span>
-        <input class="input" type="password" name="password" autocomplete="new-password"
-               {{if not .Data.IsEdit}}required{{end}}
-               placeholder="{{if .Data.PasswordSet}}Leave blank to keep the current password{{else}}Password{{end}}">
-      </label>
+      <p class="hint">
+        Zoho Free has no IMAP. Create a Self Client at
+        <span class="mono">api-console.zoho.{{if eq .Data.Account.ZohoDC "com"}}com{{else}}{{.Data.Account.ZohoDC}}{{end}}</span>,
+        grant <span class="mono">ZohoMail.accounts.READ, ZohoMail.folders.READ, ZohoMail.messages.READ</span>,
+        and exchange the grant code for a refresh token. The API is read-only.
+      </p>
     </div>
 
     <label class="checkline">

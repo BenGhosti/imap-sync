@@ -21,6 +21,7 @@ securely authenticated web UI for accounts, sync control and transfer/export.
 | UI language | English |
 | Login | username + password + TOTP authenticator app |
 | IMAP auth | username + password (OAuth can be added later) |
+| Zoho | Mail API source for Free accounts without IMAP (OAuth Self Client) |
 | Mail viewer | none — administration and metadata only |
 | Transfer | local archive → another IMAP account (APPEND) + EML/MBOX/ZIP |
 | Network | plain HTTP in the LAN; TLS via an optional reverse proxy |
@@ -38,6 +39,7 @@ securely authenticated web UI for accounts, sync control and transfer/export.
 │       ├── web UI (HTMX, Go templates, embedded)             │
 │       ├── account management ── AES-256-GCM credentials     │
 │       ├── sync engine (go-imap/v2, pull-only)               │
+│       ├── zoho source (Mail REST API, pull-only)            │
 │       ├── scheduler (per-account interval)                  │
 │       ├── import/export/transfer (EML/MBOX/ZIP + APPEND)    │
 │       └── SQLite (metadata, index, sync logs)               │
@@ -83,6 +85,13 @@ deduplication cheap.
 - The key and database share `appdata`; this is a deliberate backup trade-off.
 - Passwords are never returned to the browser, only replaced.
 
+### Zoho credentials
+- Client id, client secret and refresh token are sealed together as one
+  AES-256-GCM blob per account (`accounts.secret_enc`).
+- The access token lives in memory only; it is refreshed from the stored
+  refresh token and never written to disk.
+- The provider issues GET requests only.
+
 ### Web UI
 - First-run setup creates one admin, a TOTP secret and ten recovery codes.
 - Login requires the password and a TOTP code (or a one-time recovery code).
@@ -108,12 +117,17 @@ See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) for the detailed review.
 ## Features
 
 ### Accounts and sync
-- Multiple IMAP accounts (host, port, implicit TLS / STARTTLS, user, password).
+- Multiple accounts, each either IMAP (host, port, implicit TLS / STARTTLS,
+  user, password) or the Zoho Mail API (data centre, client id, secret,
+  refresh token).
 - Connection test loads the folder list; folders are selected with checkboxes,
-  INBOX preselected.
+  INBOX preselected. Zoho folders are shown with their parent path.
 - Sync interval per account and globally; the first sync is started manually.
-- Incremental by UIDVALIDITY/UID; new messages are detected without a full
-  re-download.
+- IMAP: incremental by UIDVALIDITY/UID, new messages are detected without a
+  full re-download.
+- Zoho: folder listing is paged and messages are deduplicated by the Zoho
+  message id (`messages.remote_id`); only unseen ids are downloaded. A local,
+  monotonic UID is assigned per folder so the rest of the app is unchanged.
 - Sync log with progress, duration, errors and new message count.
 - Parallel syncs are bounded (default 2); one account never syncs twice at once.
 

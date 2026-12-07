@@ -9,13 +9,14 @@ import (
 	"github.com/BenGhosti/imap-sync/internal/naming"
 )
 
-// Folder is one IMAP mailbox below an account.
+// Folder is one mailbox below an account.
 type Folder struct {
 	ID           int64
 	AccountID    int64
 	Name         string
 	Slug         string
 	Delimiter    string
+	RemoteID     string
 	UIDValidity  uint32
 	UIDNext      uint32
 	LastUID      uint32
@@ -24,10 +25,12 @@ type Folder struct {
 	LastSyncedAt int64
 }
 
+const folderColumns = `id, account_id, name, slug, delimiter, remote_id, uid_validity, uid_next, last_uid,
+		        selected, selectable, COALESCE(last_synced_at, 0)`
+
 func (s *Store) ListFolders(ctx context.Context, accountID int64) ([]*Folder, error) {
 	return s.queryFolders(ctx,
-		`SELECT id, account_id, name, slug, delimiter, uid_validity, uid_next, last_uid,
-		        selected, selectable, COALESCE(last_synced_at, 0)
+		`SELECT `+folderColumns+`
 		 FROM folders WHERE account_id = ? ORDER BY selected DESC, name COLLATE NOCASE`,
 		accountID)
 }
@@ -35,8 +38,7 @@ func (s *Store) ListFolders(ctx context.Context, accountID int64) ([]*Folder, er
 // ListSelectedFolders returns folders enabled for syncing.
 func (s *Store) ListSelectedFolders(ctx context.Context, accountID int64) ([]*Folder, error) {
 	return s.queryFolders(ctx,
-		`SELECT id, account_id, name, slug, delimiter, uid_validity, uid_next, last_uid,
-		        selected, selectable, COALESCE(last_synced_at, 0)
+		`SELECT `+folderColumns+`
 		 FROM folders WHERE account_id = ? AND selected = 1 AND selectable = 1
 		 ORDER BY name COLLATE NOCASE`,
 		accountID)
@@ -45,8 +47,7 @@ func (s *Store) ListSelectedFolders(ctx context.Context, accountID int64) ([]*Fo
 // FolderByID loads a folder or returns (nil, nil).
 func (s *Store) FolderByID(ctx context.Context, id int64) (*Folder, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, account_id, name, slug, delimiter, uid_validity, uid_next, last_uid,
-		        selected, selectable, COALESCE(last_synced_at, 0)
+		`SELECT `+folderColumns+`
 		 FROM folders WHERE id = ?`, id)
 	f, err := scanFolder(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -76,7 +77,7 @@ func (s *Store) queryFolders(ctx context.Context, query string, accountID int64)
 func scanFolder(row rowScanner) (*Folder, error) {
 	var f Folder
 	var selected, selectable int
-	err := row.Scan(&f.ID, &f.AccountID, &f.Name, &f.Slug, &f.Delimiter,
+	err := row.Scan(&f.ID, &f.AccountID, &f.Name, &f.Slug, &f.Delimiter, &f.RemoteID,
 		&f.UIDValidity, &f.UIDNext, &f.LastUID, &selected, &selectable, &f.LastSyncedAt)
 	if err != nil {
 		return nil, err
@@ -124,14 +125,19 @@ func (s *Store) EnsureFolder(ctx context.Context, accountID int64, name, delimit
 
 func (s *Store) folderByName(ctx context.Context, accountID int64, name string) (*Folder, error) {
 	row := s.db.QueryRowContext(ctx,
-		`SELECT id, account_id, name, slug, delimiter, uid_validity, uid_next, last_uid,
-		        selected, selectable, COALESCE(last_synced_at, 0)
+		`SELECT `+folderColumns+`
 		 FROM folders WHERE account_id = ? AND name = ?`, accountID, name)
 	f, err := scanFolder(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	return f, err
+}
+
+// SetFolderRemoteID stores the provider-side folder identifier.
+func (s *Store) SetFolderRemoteID(ctx context.Context, id int64, remoteID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE folders SET remote_id = ? WHERE id = ?`, remoteID, id)
+	return err
 }
 
 func (s *Store) uniqueFolderSlug(ctx context.Context, accountID int64, base string) (string, error) {

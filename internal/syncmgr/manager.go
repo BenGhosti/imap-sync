@@ -11,6 +11,7 @@ import (
 
 	"github.com/BenGhosti/imap-sync/internal/imapx"
 	"github.com/BenGhosti/imap-sync/internal/store"
+	"github.com/BenGhosti/imap-sync/internal/zohox"
 )
 
 var (
@@ -127,9 +128,14 @@ func (m *Manager) run(ctx context.Context, account *store.Account, release func(
 		}
 	}()
 
-	m.logger.Info("sync started", "account", account.ID, "email", account.Email)
+	m.logger.Info("sync started", "account", account.ID, "email", account.Email, "provider", account.Provider)
 	start := time.Now()
-	err := imapx.SyncAccount(ctx, m.st, m.key, account, m.dataDir, m.logger, nil)
+	var err error
+	if account.IsZoho() {
+		err = zohox.SyncAccount(ctx, m.st, m.key, account, m.dataDir, m.logger, nil)
+	} else {
+		err = imapx.SyncAccount(ctx, m.st, m.key, account, m.dataDir, m.logger, nil)
+	}
 	if err != nil {
 		m.logger.Error("sync failed", "account", account.ID, "err", err, "duration", time.Since(start).Round(time.Second))
 		return

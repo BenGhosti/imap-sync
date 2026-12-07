@@ -5,8 +5,12 @@
       <h2>{{.Data.Account.Name}}</h2>
       <p class="sub">
         {{.Data.Account.Email}} ·
-        <span class="mono">{{.Data.Account.Host}}:{{.Data.Account.Port}}</span> ·
-        {{if eq .Data.Account.Security "tls"}}TLS{{else if eq .Data.Account.Security "starttls"}}STARTTLS{{else}}no TLS{{end}} ·
+        {{if .Data.Account.IsZoho}}
+          <span class="mono">Zoho Mail API · {{.Data.Account.ZohoDC}}</span> ·
+        {{else}}
+          <span class="mono">{{.Data.Account.Host}}:{{.Data.Account.Port}}</span> ·
+          {{if eq .Data.Account.Security "tls"}}TLS{{else if eq .Data.Account.Security "starttls"}}STARTTLS{{else}}no TLS{{end}} ·
+        {{end}}
         every {{.Data.Account.SyncIntervalMinutes}} min
       </p>
     </div>

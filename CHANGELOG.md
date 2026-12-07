@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-07
+
+Zoho Mail API source, so free-plan mailboxes without IMAP can be archived.
+
+### Added
+
+- `provider` on accounts: `imap` (default) or `zoho`.
+- Zoho Mail REST API source using OAuth Self Client credentials: client id,
+  client secret and refresh token, with automatic access-token renewal.
+- Region selection for the ten Zoho data centres (`eu`, `com`, `in`, `com.au`,
+  `jp`, `ca`, `sa`, `uae`, `uk`, `sg`).
+- Folder discovery through the API with parent paths (`Archive/2024`), shown in
+  the same folder picker as IMAP.
+- Pull-only API sync: pages `/messages/view`, downloads `originalmessage`
+  (raw RFC 822) and writes Maildir + SQLite exactly like the IMAP path.
+- Deduplication by the Zoho message id (`messages.remote_id`), so repeat syncs
+  only fetch new mail.
+- Synthetic per-folder UIDs so export, transfer and the existing schema keep
+  working unchanged.
+- Request pacing (120 ms) plus retry with `Retry-After` on 429/5xx.
+- Tolerant JSON parsing for Zoho fields that are sometimes strings, sometimes
+  numbers.
+
+### Changed
+
+- Account form has a source-type switch and a dedicated Zoho credential block.
+- Account list and detail page show the provider and data centre.
+- Transfer refuses Zoho targets, because APPEND requires IMAP.
+
+### Security
+
+- Zoho client id, client secret and refresh token are sealed as one AES-GCM
+  blob per account (`accounts.secret_enc`).
+- The Zoho provider only issues GET requests; it never writes to the mailbox.
+
 ## [0.3.0] - 2026-12-06
 
 Transfer and export release: move archived mail into another IMAP account or

@@ -20,11 +20,12 @@ type folderChoice struct {
 }
 
 type transferPageData struct {
-	SourceChoices []folderChoice
-	Accounts      []*store.Account
-	TargetFolders []string
-	Jobs          []*store.Job
-	Error         string
+	SourceChoices  []folderChoice
+	Accounts       []*store.Account
+	TargetAccounts []*store.Account
+	TargetFolders  []string
+	Jobs           []*store.Job
+	Error          string
 }
 
 type transferJobPayload struct {
@@ -94,6 +95,10 @@ func (s *Server) handleTransferCreate(w http.ResponseWriter, r *http.Request) {
 	targetAccount, err := s.store.AccountByID(r.Context(), targetAccountID)
 	if err != nil || targetAccount == nil {
 		fail("Target account not found.")
+		return
+	}
+	if targetAccount.IsZoho() {
+		fail("The target account uses the Zoho API. Transfers need an IMAP target; configure the destination as an IMAP account.")
 		return
 	}
 	if sourceFolder.AccountID == targetAccountID && strings.EqualFold(sourceFolder.Name, targetFolder) {
@@ -243,6 +248,11 @@ func (s *Server) buildTransferPageData(ctx context.Context) (transferPageData, e
 		return transferPageData{}, err
 	}
 	data := transferPageData{Accounts: accounts, Jobs: jobs}
+	for _, account := range accounts {
+		if !account.IsZoho() {
+			data.TargetAccounts = append(data.TargetAccounts, account)
+		}
+	}
 	folderNames := make(map[string]bool)
 	for _, account := range accounts {
 		folders, err := s.store.ListFolders(ctx, account.ID)

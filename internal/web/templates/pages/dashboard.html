@@ -25,7 +25,7 @@
 <section class="card">
   <div class="card-head">
     <div>
-      <h2>IMAP accounts</h2>
+      <h2>Mail accounts</h2>
       <p class="sub">Pull-only archive. The source mailbox is never modified by a sync.</p>
     </div>
     <a class="btn btn-primary" href="/accounts">Manage accounts</a>
@@ -50,7 +50,7 @@
             <a class="strong" href="/accounts/{{.ID}}">{{.Name}}</a>
             <div class="muted small">{{.Email}}</div>
           </td>
-          <td class="mono small">{{.Host}}:{{.Port}}</td>
+          <td class="mono small">{{if .IsZoho}}Zoho API · {{.ZohoDC}}{{else}}{{.Host}}:{{.Port}}{{end}}</td>
           <td>
             {{if .Enabled}}
               {{if eq .LastSyncStatus "ok"}}<span class="badge badge-ok">ok</span>
@@ -69,7 +69,7 @@
   {{else}}
   <div class="empty">
     <div class="empty-icon">{{template "icon-accounts"}}</div>
-    <h3>No IMAP accounts yet</h3>
+    <h3>No accounts yet</h3>
     <p>The archive is ready. Add your first mailbox; credentials are encrypted with the key in <code>appdata</code>.</p>
     <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>
@@ -95,7 +95,7 @@
     </div>
     <ul class="feature-list">
       <li><span class="tick">✓</span> Admin login with password and TOTP 2FA.</li>
-      <li><span class="tick">✓</span> IMAP passwords sealed with AES-256-GCM.</li>
+      <li><span class="tick">✓</span> IMAP and Zoho credentials sealed with AES-256-GCM.</li>
       <li><span class="tick">✓</span> Sessions server-side, rotated after 2FA.</li>
       <li><span class="tick">!</span> HTTP is LAN-only. Use a VPN for remote access.</li>
     </ul>

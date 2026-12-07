@@ -3,7 +3,7 @@
   <div class="card-head">
     <div>
       <h2>Mailbox accounts</h2>
-      <p class="sub">One entry per IMAP login. Multiple folders per account are supported. Credentials are encrypted at rest.</p>
+      <p class="sub">One entry per mailbox: IMAP (any provider) or the Zoho Mail API for accounts without IMAP. Multiple folders per account are supported. Credentials are encrypted at rest.</p>
     </div>
     <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>
@@ -21,7 +21,7 @@
             <a class="strong" href="/accounts/{{.ID}}">{{.Name}}</a>
             <div class="muted small">{{.Email}}</div>
           </td>
-          <td class="mono small">{{.Host}}:{{.Port}}</td>
+          <td class="mono small">{{if .IsZoho}}Zoho API · {{.ZohoDC}}{{else}}{{.Host}}:{{.Port}}{{end}}</td>
           <td>
             {{if not .Enabled}}
               <span class="badge badge-muted">paused</span>
@@ -46,7 +46,7 @@
   {{else}}
   <div class="empty">
     <div class="empty-icon">{{template "icon-accounts"}}</div>
-    <h3>No IMAP accounts yet</h3>
+    <h3>No accounts yet</h3>
     <p>Add your first mailbox. The connection test loads the folder list; the first sync is started manually.</p>
     <a class="btn btn-primary" href="/accounts/new">Add account</a>
   </div>

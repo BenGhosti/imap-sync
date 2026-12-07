@@ -84,6 +84,34 @@ On the first visit the app redirects to `/setup`:
 The account detail page polls the sync status and shows new/total messages,
 UIDVALIDITY, the last UID and recent runs.
 
+## Zoho Mail without IMAP (Free plan)
+
+New Zoho Free accounts have no IMAP or POP. Use the built-in Zoho Mail API
+source instead of an IMAP login:
+
+1. Open `api-console.zoho.<dc>` for your region (`eu`, `com`, `in`, …) and
+   create a **Self Client**.
+2. Copy the Client ID and Client Secret.
+3. **Generate Code** for
+   `ZohoMail.accounts.READ,ZohoMail.folders.READ,ZohoMail.messages.READ` with a
+   10 minute duration.
+4. Exchange it immediately:
+   ```bash
+   curl -X POST "https://accounts.zoho.eu/oauth/v2/token" \
+     -d "grant_type=authorization_code" \
+     -d "client_id=YOUR_CLIENT_ID" \
+     -d "client_secret=YOUR_CLIENT_SECRET" \
+     -d "code=YOUR_GRANT_CODE"
+   ```
+5. In imap-sync: **Add account** → source type **Zoho Mail API** → data
+   centre, client id, client secret, refresh token → **Test connection** →
+   select folders → save → **Sync now**.
+
+The refresh token is stored encrypted per account. One token covers exactly one
+mailbox; repeat the code exchange while signed in as each user. The provider
+only issues read requests, so the source mailbox is never modified. Transfers
+still need an IMAP target.
+
 ## Transfer and export
 
 **Transfer** copies messages from the local archive into another configured
@@ -103,8 +131,9 @@ IMAP account:
 - **ZIP (EML)** — one `.eml` per message, grouped by folder.
 - **MBOX** in each folder row — just that folder.
 
-There is no file import. Add the source mailbox as an IMAP account and sync it
-instead. There is also no in-app backup command; use the Unraid appdata backup.
+There is no file import. Add the source mailbox as an account (IMAP or Zoho
+Mail API) and sync it instead. There is also no in-app backup command; use the
+Unraid appdata backup.
 
 ## Port conflicts
 

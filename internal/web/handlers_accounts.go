@@ -16,6 +16,7 @@ import (
 	"github.com/BenGhosti/imap-sync/internal/secure"
 	"github.com/BenGhosti/imap-sync/internal/store"
 	"github.com/BenGhosti/imap-sync/internal/syncmgr"
+	"github.com/BenGhosti/imap-sync/internal/zohox"
 )
 
 type folderOption struct {
@@ -32,12 +33,29 @@ type folderPickerData struct {
 }
 
 type accountFormData struct {
-	IsEdit       bool
-	Account      *store.Account
-	Username     string
-	PasswordSet  bool
-	FolderPicker folderPickerData
-	Error        string
+	IsEdit        bool
+	Account       *store.Account
+	Username      string
+	PasswordSet   bool
+	ZohoClientID  string
+	ZohoSecretSet bool
+	ZohoTokenSet  bool
+	DataCenters   []string
+	FolderPicker  folderPickerData
+	Error         string
+}
+
+// parsedAccountForm is the validated result of one account form submission.
+type parsedAccountForm struct {
+	Account       *store.Account
+	Username      string
+	Password      string
+	ZohoCreds     zohox.Credentials
+	ZohoDC        string
+	ZohoAccountID string
+	Selected      map[string]bool
+	Selection     bool
+	ErrMsg        string
 }
 
 type accountDetailData struct {
@@ -67,9 +85,15 @@ func pathID(r *http.Request) (int64, bool) {
 }
 
 func (s *Server) handleAccountNew(w http.ResponseWriter, r *http.Request) {
+	provider := store.ProviderIMAP
+	if r.URL.Query().Get("provider") == store.ProviderZoho {
+		provider = store.ProviderZoho
+	}
 	acct := &store.Account{
+		Provider:            provider,
 		Port:                imapx.DefaultPort("tls"),
 		Security:            "tls",
+		ZohoDC:              "eu",
 		SyncIntervalMinutes: 60,
 		Enabled:             true,
 	}
@@ -78,6 +102,7 @@ func (s *Server) handleAccountNew(w http.ResponseWriter, r *http.Request) {
 		Active: "accounts",
 		Data: accountFormData{
 			Account:      acct,
+			DataCenters:  zohox.DataCenters(),
 			FolderPicker: folderPickerData{},
 		},
 	})
@@ -92,6 +117,10 @@ func (s *Server) handleAccountTest(w http.ResponseWriter, r *http.Request) {
 	var existing *store.Account
 	if accountID > 0 {
 		existing, _ = s.store.AccountByID(r.Context(), accountID)
+	}
+	if r.PostFormValue("provider") == store.ProviderZoho {
+		s.testZohoAccount(w, r, existing)
+		return
 	}
 	if existing != nil {
 		if username == "" {
@@ -158,52 +187,123 @@ func (s *Server) handleAccountTest(w http.ResponseWriter, r *http.Request) {
 	s.renderPartial(w, r, "folder_picker", data)
 }
 
+// testZohoAccount validates Zoho credentials from the form (or the stored
+// ones) and returns the folder list as an HTMX partial.
+func (s *Server) testZohoAccount(w http.ResponseWriter, r *http.Request, existing *store.Account) {
+	_ = r.ParseForm()
+	dc := strings.ToLower(strings.TrimSpace(r.PostFormValue("zoho_dc")))
+	if dc == "" {
+		dc = "eu"
+	}
+	creds := zohox.Credentials{
+		ClientID:     strings.TrimSpace(r.PostFormValue("zoho_client_id")),
+		ClientSecret: strings.TrimSpace(r.PostFormValue("zoho_client_secret")),
+		RefreshToken: strings.TrimSpace(r.PostFormValue("zoho_refresh_token")),
+	}
+	var existingID int64
+	if existing != nil {
+		existingID = existing.ID
+		if existing.IsZoho() {
+			if stored, err := zohox.OpenCredentials(s.key, existing.SecretEnc); err == nil {
+				if creds.ClientID == "" {
+					creds.ClientID = stored.ClientID
+				}
+				if creds.ClientSecret == "" {
+					creds.ClientSecret = stored.ClientSecret
+				}
+				if creds.RefreshToken == "" {
+					creds.RefreshToken = stored.RefreshToken
+				}
+			}
+		}
+	}
+
+	data := folderPickerData{
+		Selection: true,
+		Folders:   s.existingFolders(r.Context(), existingID),
+	}
+	if creds.ClientID == "" || creds.ClientSecret == "" || creds.RefreshToken == "" {
+		data.Error = "Enter the Zoho client id, client secret and refresh token to test the connection."
+		s.renderPartial(w, r, "folder_picker", data)
+		return
+	}
+
+	_, folders, err := zohox.TestConnection(r.Context(), dc, creds)
+	if err != nil {
+		data.Error = "Zoho connection failed: " + err.Error()
+		s.renderPartial(w, r, "folder_picker", data)
+		return
+	}
+	if len(folders) == 0 {
+		data.Error = "Zoho returned no folders for this account."
+		s.renderPartial(w, r, "folder_picker", data)
+		return
+	}
+
+	selected := selectedSet(r.Form["folders"])
+	if len(selected) == 0 {
+		if existing != nil {
+			selected = s.selectedFromFolders(r.Context(), existing.ID)
+		} else {
+			selected = defaultZohoSelection(folders)
+		}
+	}
+	data.Folders = folderOptionsFromInfos(zohoFolderInfos(folders), selected)
+	s.renderPartial(w, r, "folder_picker", data)
+}
+
 func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request) {
-	acct, username, password, selected, selection, errMsg := parseAccountForm(r)
-	if errMsg == "" && username == "" {
-		errMsg = "IMAP username is required."
+	p := parseAccountForm(r)
+	if p.ErrMsg == "" && p.Selection && len(p.Selected) == 0 {
+		p.ErrMsg = "Select at least one folder."
 	}
-	if errMsg == "" && password == "" {
-		errMsg = "IMAP password is required."
+	if p.ErrMsg != "" {
+		s.renderAccountFormError(w, r, false, p, p.ZohoCreds.ClientSecret != "", p.ZohoCreds.RefreshToken != "", p.ErrMsg)
+		return
 	}
-	if errMsg == "" && selection && len(selected) == 0 {
-		errMsg = "Select at least one folder."
+	if p.Account.IsZoho() {
+		s.createZohoAccount(w, r, p)
+		return
 	}
-	if errMsg != "" {
-		s.renderAccountFormError(w, r, false, acct, username, false, selected, selection, errMsg)
+	if p.Username == "" {
+		s.renderAccountFormError(w, r, false, p, false, false, "IMAP username is required.")
+		return
+	}
+	if p.Password == "" {
+		s.renderAccountFormError(w, r, false, p, false, false, "IMAP password is required.")
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	infos, err := imapx.TestConnection(ctx, imapx.Settings{
-		Host:     acct.Host,
-		Port:     acct.Port,
-		Security: acct.Security,
-		Username: username,
-		Password: password,
+		Host:     p.Account.Host,
+		Port:     p.Account.Port,
+		Security: p.Account.Security,
+		Username: p.Username,
+		Password: p.Password,
 	})
 	if err != nil {
-		s.renderAccountFormError(w, r, false, acct, username, false, selected, selection, "Connection failed: "+err.Error())
+		s.renderAccountFormError(w, r, false, p, false, false, "Connection failed: "+err.Error())
 		return
 	}
-	if msg := validateFolderSelection(infos, selected, selection); msg != "" {
-		s.renderAccountFormError(w, r, false, acct, username, false, selected, selection, msg)
+	if msg := validateFolderSelection(infos, p.Selected, p.Selection); msg != "" {
+		s.renderAccountFormError(w, r, false, p, false, false, msg)
 		return
 	}
 
-	acct.UsernameEnc, err = secure.Encrypt(s.key, []byte(username))
+	p.Account.UsernameEnc, err = secure.Encrypt(s.key, []byte(p.Username))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	acct.PasswordEnc, err = secure.Encrypt(s.key, []byte(password))
+	p.Account.PasswordEnc, err = secure.Encrypt(s.key, []byte(p.Password))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
 
-	id, err := s.store.CreateAccount(r.Context(), acct)
+	id, err := s.store.CreateAccount(r.Context(), p.Account)
 	if err != nil {
 		s.serverError(w, r, err)
 		return
@@ -213,11 +313,130 @@ func (s *Server) handleAccountCreate(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, r, err)
 		return
 	}
-	if err := s.saveFolders(r.Context(), created, infos, selected, selection, true); err != nil {
+	if err := s.saveFolders(r.Context(), created, infos, p.Selected, p.Selection, true); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
 	s.redirectWithFlash(w, r, fmt.Sprintf("/accounts/%d", id), "success", "Account added. Start the first sync when ready.")
+}
+
+func (s *Server) createZohoAccount(w http.ResponseWriter, r *http.Request, p parsedAccountForm) {
+	fail := func(msg string) {
+		s.renderAccountFormError(w, r, false, p, p.ZohoCreds.ClientSecret != "", p.ZohoCreds.RefreshToken != "", msg)
+	}
+	if p.ZohoCreds.ClientID == "" || p.ZohoCreds.ClientSecret == "" || p.ZohoCreds.RefreshToken == "" {
+		fail("Zoho client id, client secret and refresh token are required.")
+		return
+	}
+
+	zohoAccountID, folders, err := zohox.TestConnection(r.Context(), p.ZohoDC, p.ZohoCreds)
+	if err != nil {
+		fail("Zoho connection failed: " + err.Error())
+		return
+	}
+	infos := zohoFolderInfos(folders)
+	if msg := validateFolderSelection(infos, p.Selected, p.Selection); msg != "" {
+		fail(msg)
+		return
+	}
+
+	sealed, err := zohox.SealCredentials(s.key, p.ZohoCreds)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	usernameEnc, err := secure.Encrypt(s.key, []byte(p.Account.Email))
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+
+	p.Account.Provider = store.ProviderZoho
+	p.Account.ZohoDC = p.ZohoDC
+	p.Account.ZohoAccountID = zohoAccountID
+	p.Account.SecretEnc = sealed
+	p.Account.UsernameEnc = usernameEnc
+	p.Account.PasswordEnc = []byte{}
+	p.Account.Host = "mail.zoho." + p.ZohoDC
+	p.Account.Port = 443
+	p.Account.Security = "tls"
+
+	id, err := s.store.CreateAccount(r.Context(), p.Account)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	created, err := s.store.AccountByID(r.Context(), id)
+	if err != nil || created == nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if err := s.saveFolders(r.Context(), created, infos, p.Selected, p.Selection, true); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.redirectWithFlash(w, r, fmt.Sprintf("/accounts/%d", id), "success", "Zoho account added. Start the first sync when ready.")
+}
+
+func (s *Server) updateZohoAccount(w http.ResponseWriter, r *http.Request, p parsedAccountForm, existing *store.Account) {
+	creds, _ := zohox.OpenCredentials(s.key, existing.SecretEnc)
+	if p.ZohoCreds.ClientID != "" {
+		creds.ClientID = p.ZohoCreds.ClientID
+	}
+	if p.ZohoCreds.ClientSecret != "" {
+		creds.ClientSecret = p.ZohoCreds.ClientSecret
+	}
+	if p.ZohoCreds.RefreshToken != "" {
+		creds.RefreshToken = p.ZohoCreds.RefreshToken
+	}
+
+	fail := func(msg string) {
+		s.renderAccountFormError(w, r, true, p, creds.ClientSecret != "", creds.RefreshToken != "", msg)
+	}
+	if creds.ClientID == "" || creds.ClientSecret == "" || creds.RefreshToken == "" {
+		fail("Zoho client id, client secret and refresh token are required.")
+		return
+	}
+
+	zohoAccountID, folders, err := zohox.TestConnection(r.Context(), p.ZohoDC, creds)
+	if err != nil {
+		fail("Zoho connection failed: " + err.Error())
+		return
+	}
+	infos := zohoFolderInfos(folders)
+	if msg := validateFolderSelection(infos, p.Selected, p.Selection); msg != "" {
+		fail(msg)
+		return
+	}
+
+	sealed, err := zohox.SealCredentials(s.key, creds)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+
+	p.Account.ID = existing.ID
+	p.Account.Slug = existing.Slug
+	p.Account.CreatedAt = existing.CreatedAt
+	p.Account.Provider = store.ProviderZoho
+	p.Account.ZohoDC = p.ZohoDC
+	p.Account.ZohoAccountID = zohoAccountID
+	p.Account.SecretEnc = sealed
+	p.Account.UsernameEnc = existing.UsernameEnc
+	p.Account.PasswordEnc = existing.PasswordEnc
+	p.Account.Host = "mail.zoho." + p.ZohoDC
+	p.Account.Port = 443
+	p.Account.Security = "tls"
+
+	if err := s.store.UpdateAccount(r.Context(), p.Account); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if err := s.saveFolders(r.Context(), p.Account, infos, p.Selected, p.Selection, false); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.redirectWithFlash(w, r, fmt.Sprintf("/accounts/%d", existing.ID), "success", "Account updated.")
 }
 
 func (s *Server) handleAccountEdit(w http.ResponseWriter, r *http.Request) {
@@ -232,8 +451,19 @@ func (s *Server) handleAccountEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username := ""
-	if raw, err := secure.Decrypt(s.key, acct.UsernameEnc); err == nil {
+	passwordSet := false
+	zohoClientID := ""
+	zohoSecretSet := false
+	zohoTokenSet := false
+	if acct.IsZoho() {
+		if creds, err := zohox.OpenCredentials(s.key, acct.SecretEnc); err == nil {
+			zohoClientID = creds.ClientID
+			zohoSecretSet = creds.ClientSecret != ""
+			zohoTokenSet = creds.RefreshToken != ""
+		}
+	} else if raw, err := secure.Decrypt(s.key, acct.UsernameEnc); err == nil {
 		username = string(raw)
+		passwordSet = true
 	}
 	folders, err := s.store.ListFolders(r.Context(), id)
 	if err != nil {
@@ -245,10 +475,14 @@ func (s *Server) handleAccountEdit(w http.ResponseWriter, r *http.Request) {
 		Title:  "Edit " + acct.Name,
 		Active: "accounts",
 		Data: accountFormData{
-			IsEdit:      true,
-			Account:     acct,
-			Username:    username,
-			PasswordSet: true,
+			IsEdit:        true,
+			Account:       acct,
+			Username:      username,
+			PasswordSet:   passwordSet,
+			ZohoClientID:  zohoClientID,
+			ZohoSecretSet: zohoSecretSet,
+			ZohoTokenSet:  zohoTokenSet,
+			DataCenters:   zohox.DataCenters(),
 			FolderPicker: folderPickerData{
 				Folders:   folderOptionsFromStore(folders, selected),
 				Selection: len(folders) > 0,
@@ -268,74 +502,90 @@ func (s *Server) handleAccountUpdate(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	acct, username, password, selected, selection, errMsg := parseAccountForm(r)
-	if username == "" {
+
+	p := parseAccountForm(r)
+	if p.Account.Provider != existing.Provider {
+		p.ErrMsg = "The source type cannot be changed. Create a new account instead."
+	}
+	if p.ErrMsg == "" && p.Selection && len(p.Selected) == 0 {
+		p.ErrMsg = "Select at least one folder."
+	}
+	if p.ErrMsg != "" {
+		s.renderAccountFormError(w, r, true, p, false, false, p.ErrMsg)
+		return
+	}
+
+	if existing.IsZoho() {
+		s.updateZohoAccount(w, r, p, existing)
+		return
+	}
+
+	if p.Username == "" {
 		if raw, err := secure.Decrypt(s.key, existing.UsernameEnc); err == nil {
-			username = string(raw)
+			p.Username = string(raw)
 		}
 	}
 	oldPassword := ""
 	if raw, err := secure.Decrypt(s.key, existing.PasswordEnc); err == nil {
 		oldPassword = string(raw)
 	}
-	dialPassword := password
+	dialPassword := p.Password
 	if dialPassword == "" {
 		dialPassword = oldPassword
 	}
-	if errMsg == "" && selection && len(selected) == 0 {
-		errMsg = "Select at least one folder."
+	if dialPassword == "" {
+		s.renderAccountFormError(w, r, true, p, true, false, "IMAP password is required.")
+		return
 	}
-	if errMsg == "" && dialPassword == "" {
-		errMsg = "IMAP password is required."
-	}
-	if errMsg == "" && username == "" {
-		errMsg = "IMAP username is required."
-	}
-	if errMsg != "" {
-		s.renderAccountFormError(w, r, true, acct, username, true, selected, selection, errMsg)
+	if p.Username == "" {
+		s.renderAccountFormError(w, r, true, p, true, false, "IMAP username is required.")
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	infos, err := imapx.TestConnection(ctx, imapx.Settings{
-		Host:     acct.Host,
-		Port:     acct.Port,
-		Security: acct.Security,
-		Username: username,
+		Host:     p.Account.Host,
+		Port:     p.Account.Port,
+		Security: p.Account.Security,
+		Username: p.Username,
 		Password: dialPassword,
 	})
 	if err != nil {
-		s.renderAccountFormError(w, r, true, acct, username, true, selected, selection, "Connection failed: "+err.Error())
+		s.renderAccountFormError(w, r, true, p, true, false, "Connection failed: "+err.Error())
 		return
 	}
-	if msg := validateFolderSelection(infos, selected, selection); msg != "" {
-		s.renderAccountFormError(w, r, true, acct, username, true, selected, selection, msg)
+	if msg := validateFolderSelection(infos, p.Selected, p.Selection); msg != "" {
+		s.renderAccountFormError(w, r, true, p, true, false, msg)
 		return
 	}
 
-	acct.ID = existing.ID
-	acct.Slug = existing.Slug
-	acct.CreatedAt = existing.CreatedAt
-	acct.UsernameEnc, err = secure.Encrypt(s.key, []byte(username))
+	p.Account.ID = existing.ID
+	p.Account.Slug = existing.Slug
+	p.Account.CreatedAt = existing.CreatedAt
+	p.Account.Provider = store.ProviderIMAP
+	p.Account.SecretEnc = existing.SecretEnc
+	p.Account.ZohoDC = existing.ZohoDC
+	p.Account.ZohoAccountID = existing.ZohoAccountID
+	p.Account.UsernameEnc, err = secure.Encrypt(s.key, []byte(p.Username))
 	if err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	if password == "" {
-		acct.PasswordEnc = existing.PasswordEnc
+	if p.Password == "" {
+		p.Account.PasswordEnc = existing.PasswordEnc
 	} else {
-		acct.PasswordEnc, err = secure.Encrypt(s.key, []byte(password))
+		p.Account.PasswordEnc, err = secure.Encrypt(s.key, []byte(p.Password))
 		if err != nil {
 			s.serverError(w, r, err)
 			return
 		}
 	}
-	if err := s.store.UpdateAccount(r.Context(), acct); err != nil {
+	if err := s.store.UpdateAccount(r.Context(), p.Account); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
-	if err := s.saveFolders(r.Context(), acct, infos, selected, selection, false); err != nil {
+	if err := s.saveFolders(r.Context(), p.Account, infos, p.Selected, p.Selection, false); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -462,58 +712,113 @@ func (s *Server) handleAccountDelete(w http.ResponseWriter, r *http.Request) {
 
 // --- helpers ---------------------------------------------------------------
 
-func parseAccountForm(r *http.Request) (*store.Account, string, string, map[string]bool, bool, string) {
+func parseAccountForm(r *http.Request) parsedAccountForm {
 	_ = r.ParseForm()
-	acct := &store.Account{
-		Name:                strings.TrimSpace(r.PostFormValue("name")),
-		Email:               strings.TrimSpace(r.PostFormValue("email")),
-		Host:                strings.TrimSpace(r.PostFormValue("host")),
-		Security:            strings.TrimSpace(r.PostFormValue("security")),
-		SyncIntervalMinutes: 60,
-		Enabled:             r.PostFormValue("enabled") == "1",
+	p := parsedAccountForm{
+		Account: &store.Account{
+			Name:                strings.TrimSpace(r.PostFormValue("name")),
+			Email:               strings.TrimSpace(r.PostFormValue("email")),
+			Provider:            strings.ToLower(strings.TrimSpace(r.PostFormValue("provider"))),
+			Host:                strings.TrimSpace(r.PostFormValue("host")),
+			Security:            strings.TrimSpace(r.PostFormValue("security")),
+			SyncIntervalMinutes: 60,
+			Enabled:             r.PostFormValue("enabled") == "1",
+		},
+		Username: strings.TrimSpace(r.PostFormValue("username")),
+		Password: r.PostFormValue("password"),
+		ZohoDC:   strings.ToLower(strings.TrimSpace(r.PostFormValue("zoho_dc"))),
+		ZohoCreds: zohox.Credentials{
+			ClientID:     strings.TrimSpace(r.PostFormValue("zoho_client_id")),
+			ClientSecret: strings.TrimSpace(r.PostFormValue("zoho_client_secret")),
+			RefreshToken: strings.TrimSpace(r.PostFormValue("zoho_refresh_token")),
+		},
+		ZohoAccountID: strings.TrimSpace(r.PostFormValue("zoho_account_id")),
+		Selected:      selectedSet(r.Form["folders"]),
+		Selection:     r.PostFormValue("folder_selection") == "1",
 	}
-	username := strings.TrimSpace(r.PostFormValue("username"))
-	password := r.PostFormValue("password")
-	selected := selectedSet(r.Form["folders"])
-	selection := r.PostFormValue("folder_selection") == "1"
-
-	if acct.Security == "" {
-		acct.Security = "tls"
+	if p.Account.Provider != store.ProviderZoho {
+		p.Account.Provider = store.ProviderIMAP
 	}
-	acct.Port = imapx.DefaultPort(acct.Security)
-	switch acct.Security {
-	case "tls", "starttls", "none":
-	default:
-		return acct, username, password, selected, selection, "Unknown connection security."
+	if p.Account.Security == "" {
+		p.Account.Security = "tls"
 	}
-	if acct.Email == "" {
-		return acct, username, password, selected, selection, "Email address is required."
+	if p.Account.Email == "" {
+		p.ErrMsg = "Email address is required."
+		return p
 	}
-	if addr, err := mail.ParseAddress(acct.Email); err != nil || addr.Address != acct.Email {
-		return acct, username, password, selected, selection, "Email address is invalid."
+	if addr, err := mail.ParseAddress(p.Account.Email); err != nil || addr.Address != p.Account.Email {
+		p.ErrMsg = "Email address is invalid."
+		return p
 	}
-	if acct.Name == "" {
-		acct.Name = strings.SplitN(acct.Email, "@", 2)[0]
+	if p.Account.Name == "" {
+		p.Account.Name = strings.SplitN(p.Account.Email, "@", 2)[0]
 	}
-	if acct.Host == "" || strings.ContainsAny(acct.Host, " /\\") {
-		return acct, username, password, selected, selection, "IMAP host is invalid."
-	}
-	port, err := strconv.Atoi(r.PostFormValue("port"))
-	if err != nil || port == 0 {
-		port = imapx.DefaultPort(acct.Security)
-	}
-	if port < 1 || port > 65535 {
-		return acct, username, password, selected, selection, "IMAP port is invalid."
-	}
-	acct.Port = port
 	if v := r.PostFormValue("sync_interval_minutes"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 5 || n > 10080 {
-			return acct, username, password, selected, selection, "Sync interval must be between 5 and 10080 minutes."
+			p.ErrMsg = "Sync interval must be between 5 and 10080 minutes."
+			return p
 		}
-		acct.SyncIntervalMinutes = n
+		p.Account.SyncIntervalMinutes = n
 	}
-	return acct, username, password, selected, selection, ""
+
+	if p.Account.IsZoho() {
+		if p.ZohoDC == "" {
+			p.ZohoDC = "eu"
+		}
+		if !zohox.ValidDC(p.ZohoDC) {
+			p.ErrMsg = "Unknown Zoho data centre."
+			return p
+		}
+		p.Account.ZohoDC = p.ZohoDC
+		p.Account.Host = "mail.zoho." + p.ZohoDC
+		p.Account.Port = 443
+		p.Account.Security = "tls"
+		return p
+	}
+
+	switch p.Account.Security {
+	case "tls", "starttls", "none":
+	default:
+		p.ErrMsg = "Unknown connection security."
+		return p
+	}
+	if p.Account.Host == "" || strings.ContainsAny(p.Account.Host, " /\\") {
+		p.ErrMsg = "IMAP host is invalid."
+		return p
+	}
+	port, err := strconv.Atoi(r.PostFormValue("port"))
+	if err != nil || port == 0 {
+		port = imapx.DefaultPort(p.Account.Security)
+	}
+	if port < 1 || port > 65535 {
+		p.ErrMsg = "IMAP port is invalid."
+		return p
+	}
+	p.Account.Port = port
+	return p
+}
+
+func zohoFolderInfos(folders []zohox.Folder) []imapx.FolderInfo {
+	out := make([]imapx.FolderInfo, 0, len(folders))
+	for _, f := range folders {
+		out = append(out, imapx.FolderInfo{Name: f.Name, Delimiter: "/", Selectable: true})
+	}
+	return out
+}
+
+func defaultZohoSelection(folders []zohox.Folder) map[string]bool {
+	out := make(map[string]bool, 1)
+	for _, f := range folders {
+		if strings.EqualFold(f.Name, "Inbox") {
+			out[f.Name] = true
+			return out
+		}
+	}
+	if len(folders) > 0 {
+		out[folders[0].Name] = true
+	}
+	return out
 }
 
 func (s *Server) saveFolders(ctx context.Context, acct *store.Account, infos []imapx.FolderInfo, selected map[string]bool, selection, applyDefault bool) error {
@@ -572,23 +877,28 @@ func (s *Server) saveFolders(ctx context.Context, acct *store.Account, infos []i
 	return nil
 }
 
-func (s *Server) renderAccountFormError(w http.ResponseWriter, r *http.Request, isEdit bool, acct *store.Account, username string, passwordSet bool, selected map[string]bool, selection bool, msg string) {
+func (s *Server) renderAccountFormError(w http.ResponseWriter, r *http.Request, isEdit bool, p parsedAccountForm, secretSet, tokenSet bool, msg string) {
+	acct := p.Account
 	if isEdit {
 		acct.ID, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
 	}
-	folders := s.folderOptionsForForm(r, acct, selected)
+	folders := s.folderOptionsForForm(r, acct, p.Selected)
 	s.renderApp(w, r, "account_form", PageData{
 		Title:  "Account",
 		Active: "accounts",
 		Data: accountFormData{
-			IsEdit:      isEdit,
-			Account:     acct,
-			Username:    username,
-			PasswordSet: passwordSet,
+			IsEdit:        isEdit,
+			Account:       acct,
+			Username:      p.Username,
+			PasswordSet:   isEdit && !acct.IsZoho(),
+			ZohoClientID:  p.ZohoCreds.ClientID,
+			ZohoSecretSet: secretSet,
+			ZohoTokenSet:  tokenSet,
+			DataCenters:   zohox.DataCenters(),
 			FolderPicker: folderPickerData{
 				Folders:   folders,
 				Error:     msg,
-				Selection: selection,
+				Selection: p.Selection,
 			},
 			Error: msg,
 		},

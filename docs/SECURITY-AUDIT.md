@@ -59,6 +59,18 @@ through Go's contextual auto-escaping. There is still no mail viewer.
 | AUD-35 | Info | Reviewed | Transfer jobs are limited to one at a time by a process-wide semaphore, run with a 2-hour timeout, and are marked `error`/interrupted on restart. |
 | AUD-36 | Info | Accepted | There is deliberately no file import (no upload/MIME parsing surface) and no in-app backup command (appdata backup is the supported strategy). The target host is admin-controlled, same as the account connection test. |
 
+## v0.4.0 addendum — Zoho Mail API source
+
+| ID | Severity | Status | Finding and resolution |
+|---|---|---|---|
+| AUD-37 | Info | Reviewed | The Zoho provider is read-only: only `GET` requests are issued (`/accounts`, `/folders`, `/messages/view`, `originalmessage`). There is no send, move, delete or flag endpoint in the client. |
+| AUD-38 | Info | Reviewed | Client id, client secret and refresh token are sealed as one AES-GCM blob per account. The access token is cached in memory only and renewed from the refresh token. |
+| AUD-39 | Low | Fixed | Zoho responses are decoded into a fixed set of fields, and numbers/strings are accepted interchangeably (`jsonInt`/`jsonString`). A malformed or unexpected field therefore cannot abort a full sync. Response bodies are capped at 64 MiB. |
+| AUD-40 | Low | Accepted | One refresh token grants access to exactly one mailbox. Zoho has no domain-wide delegation; the operator mints one token per mailbox in the same Self Client. Documented in README and UNRAID.md. |
+| AUD-41 | Info | Reviewed | Requests are paced (120 ms) and 401/429/5xx are retried with `Retry-After` support, bounded to 5 attempts, with a 2-hour per-sync timeout. |
+| AUD-42 | Info | Accepted | Transfers reject Zoho targets because APPEND requires IMAP. Export works on the local archive, so it is unaffected. |
+| AUD-43 | Info | Reviewed | The API account id and folder ids are stored as plain identifiers; they are not secrets and cannot be used without the sealed credentials. |
+
 ## Method
 
 - Manual review of every Go file, SQL migration, template and shell script.
@@ -201,4 +213,7 @@ Manual and automated checks performed:
 - transfer dry run, real APPEND and dedupe against the target folder,
 - MBOX `From ` escaping, account ZIP entries and authenticated export
   downloads,
-- transfer job page and status polling fragment.
+- transfer job page and status polling fragment,
+- Zoho Mail API source against a live mailbox: account creation through the
+  web form, folder discovery, 231-message first sync, idempotent second sync
+  (0 new) and MBOX/ZIP/EML export of the API-archived messages.

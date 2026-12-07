@@ -7,7 +7,7 @@
     </div>
   </div>
 
-  {{if and .Data.SourceChoices .Data.Accounts}}
+  {{if and .Data.SourceChoices .Data.TargetAccounts}}
   <form method="post" action="/transfer" class="stack">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
 
@@ -25,7 +25,7 @@
         <span class="label">Target account</span>
         <select class="input" name="target_account" required>
           <option value="">Choose an account…</option>
-          {{range .Data.Accounts}}
+          {{range .Data.TargetAccounts}}
           <option value="{{.ID}}">{{.Name}} — {{.Email}}</option>
           {{end}}
         </select>

@@ -109,4 +109,21 @@
       port.value = "143";
     }
   });
+
+  function applyProviderVisibility(form) {
+    if (!form) return;
+    var select = form.querySelector('select[name="provider"]');
+    var provider = select ? select.value : "imap";
+    form.querySelectorAll("[data-provider]").forEach(function (node) {
+      node.style.display = node.getAttribute("data-provider") === provider ? "" : "none";
+    });
+  }
+
+  document.querySelectorAll("form[data-provider-form]").forEach(applyProviderVisibility);
+
+  document.addEventListener("change", function (event) {
+    if (event.target && event.target.name === "provider" && event.target.form) {
+      applyProviderVisibility(event.target.form);
+    }
+  });
 })();

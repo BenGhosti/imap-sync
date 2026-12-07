@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"strings"
 )
 
 // Message is one indexed message. The raw file lives in the Maildir archive.
@@ -10,6 +13,7 @@ type Message struct {
 	AccountID int64
 	FolderID  int64
 	UID       uint32
+	RemoteID  string
 	MessageID string
 	Subject   string
 	FromAddr  string
@@ -26,10 +30,10 @@ type Message struct {
 // duplicate folder/UID pairs are ignored.
 func (s *Store) InsertMessage(ctx context.Context, m *Message) (bool, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT OR IGNORE INTO messages(account_id, folder_id, uid, message_id, subject,
+		`INSERT OR IGNORE INTO messages(account_id, folder_id, uid, remote_id, message_id, subject,
 		        from_addr, to_addr, sent_at, size, flags, path, sha256, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.AccountID, m.FolderID, m.UID, m.MessageID, m.Subject,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.AccountID, m.FolderID, m.UID, m.RemoteID, m.MessageID, m.Subject,
 		m.FromAddr, m.ToAddr, m.SentAt, m.Size, m.Flags, m.Path, m.SHA256, m.CreatedAt)
 	if err != nil {
 		return false, err
@@ -39,6 +43,57 @@ func (s *Store) InsertMessage(ctx context.Context, m *Message) (bool, error) {
 		return false, err
 	}
 	return n > 0, nil
+}
+
+// ExistingRemoteIDs returns which of the given provider message ids are
+// already indexed for a folder.
+func (s *Store) ExistingRemoteIDs(ctx context.Context, folderID int64, ids []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, 0, len(ids)+1)
+	args = append(args, folderID)
+	for i, id := range ids {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	// #nosec G201 G202 -- the query only contains generated "?" placeholders; every value is a bound parameter.
+	query := `SELECT remote_id FROM messages WHERE folder_id = ? AND remote_id IN (` +
+		strings.Join(placeholders, ",") + `)`
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// NextFolderUID allocates the next synthetic UID for a folder. Zoho API
+// messages have no IMAP UID, so the archive assigns a local, monotonic one.
+func (s *Store) NextFolderUID(ctx context.Context, folderID int64) (uint32, error) {
+	var last uint32
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT last_uid FROM folders WHERE id = ?`, folderID).Scan(&last); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		return 0, err
+	}
+	next := last + 1
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE folders SET last_uid = ? WHERE id = ?`, next, folderID); err != nil {
+		return 0, err
+	}
+	return next, nil
 }
 
 // CountMessagesForFolder returns the indexed message count of a folder.

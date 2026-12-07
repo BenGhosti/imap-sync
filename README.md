@@ -3,20 +3,22 @@
 [![Go 1.27+](https://img.shields.io/badge/go-1.27%2B-00ADD8.svg)](https://go.dev)
 [![License: Use-only](https://img.shields.io/badge/license-use--only%20(no%20derivatives)-lightgrey.svg)](LICENSE)
 
-**Pull-only IMAP archive for Unraid and Docker.** Multiple mailboxes, local
-Maildir storage, encrypted credentials, and a small self-hosted web UI
-protected by a password and an authenticator app.
+**Pull-only mail archive for Unraid and Docker.** IMAP mailboxes and Zoho Mail
+accounts (including the Free plan, which has no IMAP), local Maildir storage,
+encrypted credentials, and a small self-hosted web UI protected by a password
+and an authenticator app.
 
-> **Status: v0.3.0 — core archiving, transfer and export work.** Accounts,
+> **Status: v0.4.0 — archiving works for IMAP and the Zoho Mail API.** Accounts,
 > connection tests, folder selection, manual and scheduled pull-only sync,
 > Maildir storage, transfer to another IMAP account and MBOX/EML/ZIP export are
-> implemented. File import is intentionally not part of the app: add the source
-> as an IMAP account and sync it instead.
+> implemented. Zoho Free has no IMAP; the built-in Zoho Mail API provider
+> archives those mailboxes read-only. File import is intentionally not part of
+> the app: add the source as an account and sync it instead.
 
 ## Screenshots
 
 Screenshots from the end-to-end in-memory IMAP simulation (demo account, no
-real mail):
+real mail), plus a real Zoho Free mailbox for the API source:
 
 <p align="center">
   <img src="docs/screenshots/dashboard.jpg" alt="Dashboard with account statistics" width="48%">
@@ -25,6 +27,17 @@ real mail):
 
 <p align="center">
   <img src="docs/screenshots/transfer.jpg" alt="Transfer job with deduplication result" width="60%">
+</p>
+
+Zoho Mail API source (real mailbox, EU data centre):
+
+<p align="center">
+  <img src="docs/screenshots/zoho-form.jpg" alt="Add account with the Zoho Mail API source" width="48%">
+  <img src="docs/screenshots/zoho-account.jpg" alt="Zoho account after a sync with 231 archived messages" width="48%">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/zoho-accounts.jpg" alt="Account list showing the Zoho API provider" width="60%">
 </p>
 
 <p align="center">
@@ -45,12 +58,14 @@ imap-sync is a single container that keeps a quiet, local archive:
 
 ## Features
 
-Working in v0.3.0:
+Working in v0.4.0:
 
 - First-run wizard: admin account, TOTP QR code, one-time recovery codes.
 - Login with password + TOTP, server-side sessions, rotation after 2FA.
 - Account CRUD with a connection test and folder checkboxes (INBOX
   preselected).
+- **Two source types:** IMAP (any provider) and the **Zoho Mail API** for
+  accounts without IMAP, such as the Zoho Free plan.
 - Pull-only incremental sync by UID, read-only folder selection and
   `BODY.PEEK` fetches.
 - Maildir storage plus a SQLite metadata index, per-folder UID progress and
@@ -71,11 +86,45 @@ Working in v0.3.0:
 
 Not included by design:
 
-- File import (EML/MBOX). Add the source to imap-sync as an IMAP account and
-  sync it.
+- File import (EML/MBOX). Add the source mailbox as an account (IMAP or Zoho
+  Mail API) and sync it.
 - An online backup command. Use the Unraid appdata backup or stop the
   container for a consistent SQLite copy.
 - A message list or mail viewer.
+
+## Zoho Mail (Free plan)
+
+Zoho no longer offers IMAP/POP on new Free accounts. imap-sync reads those
+mailboxes through the Zoho Mail REST API instead; the archive looks the same
+(Maildir + SQLite), and export and transfer keep working.
+
+1. Open `api-console.zoho.<dc>` for your region (`eu`, `com`, `in`, …) and add
+   a **Self Client**.
+2. Copy the **Client ID** and **Client Secret**.
+3. **Generate Code** with the scope
+   `ZohoMail.accounts.READ,ZohoMail.folders.READ,ZohoMail.messages.READ` and a
+   10 minute duration.
+4. Exchange the code for a refresh token, immediately:
+   ```bash
+   curl -X POST "https://accounts.zoho.eu/oauth/v2/token" \
+     -d "grant_type=authorization_code" \
+     -d "client_id=YOUR_CLIENT_ID" \
+     -d "client_secret=YOUR_CLIENT_SECRET" \
+     -d "code=YOUR_GRANT_CODE"
+   ```
+5. In imap-sync: **Add account** → source type **Zoho Mail API** → data
+   centre, client id, client secret, refresh token → **Test connection** →
+   select folders → save → **Sync now**.
+
+Notes:
+
+- The grant code expires after 3–10 minutes and is single use. The refresh
+  token stays valid until you revoke it.
+- One refresh token per mailbox. Zoho has no domain-wide delegation, and
+  mailbox delegation is not exposed through OAuth, so each mailbox needs its
+  own token — same Self Client, generate a code while signed in as that user.
+- The provider only sends GET requests. It never moves, deletes or flags mail.
+- Transfers need an IMAP target, because they use APPEND.
 
 ## Quick start
 
