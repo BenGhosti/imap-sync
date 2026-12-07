@@ -18,8 +18,22 @@ import (
 	"github.com/BenGhosti/imap-sync/internal/secure"
 )
 
-// dataCenters lists the Zoho regions that expose the Mail API.
-var dataCenters = []string{"eu", "com", "in", "com.au", "jp", "ca", "sa", "uae", "uk", "sg"}
+// dataCenters lists the Zoho regions that expose the Mail API, following
+// Zoho's data centre table. The Canada region lives under zohocloud.ca.
+var dataCenters = []string{"eu", "com", "in", "com.au", "jp", "ca", "sa", "ae", "cn"}
+
+// dcHosts maps a region to its OAuth and Mail API hosts.
+var dcHosts = map[string]struct{ accounts, mail string }{
+	"eu":     {"accounts.zoho.eu", "mail.zoho.eu"},
+	"com":    {"accounts.zoho.com", "mail.zoho.com"},
+	"in":     {"accounts.zoho.in", "mail.zoho.in"},
+	"com.au": {"accounts.zoho.com.au", "mail.zoho.com.au"},
+	"jp":     {"accounts.zoho.jp", "mail.zoho.jp"},
+	"ca":     {"accounts.zohocloud.ca", "mail.zohocloud.ca"},
+	"sa":     {"accounts.zoho.sa", "mail.zoho.sa"},
+	"ae":     {"accounts.zoho.ae", "mail.zoho.ae"},
+	"cn":     {"accounts.zoho.com.cn", "mail.zoho.com.cn"},
+}
 
 const (
 	maxResponseBytes = 64 << 20
@@ -28,13 +42,8 @@ const (
 
 // ValidDC reports whether dc is a known Zoho data centre.
 func ValidDC(dc string) bool {
-	dc = strings.ToLower(strings.TrimSpace(dc))
-	for _, known := range dataCenters {
-		if dc == known {
-			return true
-		}
-	}
-	return false
+	_, ok := dcHosts[strings.ToLower(strings.TrimSpace(dc))]
+	return ok
 }
 
 // DataCenters returns the supported regions for the UI.
@@ -78,19 +87,21 @@ func OpenCredentials(key, blob []byte) (Credentials, error) {
 // TokenURL returns the OAuth endpoint for a region.
 func TokenURL(dc string) (string, error) {
 	dc = strings.ToLower(strings.TrimSpace(dc))
-	if !ValidDC(dc) {
+	host, ok := dcHosts[dc]
+	if !ok {
 		return "", fmt.Errorf("unknown Zoho data centre %q", dc)
 	}
-	return "https://accounts.zoho." + dc + "/oauth/v2/token", nil
+	return "https://" + host.accounts + "/oauth/v2/token", nil
 }
 
 // APIBase returns the Mail API root for a region.
 func APIBase(dc string) (string, error) {
 	dc = strings.ToLower(strings.TrimSpace(dc))
-	if !ValidDC(dc) {
+	host, ok := dcHosts[dc]
+	if !ok {
 		return "", fmt.Errorf("unknown Zoho data centre %q", dc)
 	}
-	return "https://mail.zoho." + dc + "/api", nil
+	return "https://" + host.mail + "/api", nil
 }
 
 // Options tunes the HTTP client.

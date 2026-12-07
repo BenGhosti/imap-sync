@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-07
+
+Corrected the Zoho region endpoints.
+
+### Fixed
+
+- The region list now follows Zoho's documented data centre table: `eu`,
+  `com`, `in`, `com.au`, `jp`, `ca`, `sa`, `ae`, `cn`.
+- Canada uses `zohocloud.ca` (`accounts.zohocloud.ca` / `mail.zohocloud.ca`),
+  the UAE region is `ae` (`zoho.ae`), and the undocumented `uk`/`sg` entries
+  were removed. `eu` accounts are unaffected.
+
 ## [0.4.0] - 2026-12-07
 
 Zoho Mail API source, so free-plan mailboxes without IMAP can be archived.

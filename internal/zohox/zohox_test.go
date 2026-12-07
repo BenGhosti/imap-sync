@@ -99,6 +99,37 @@ func newTestClient(t *testing.T, srv *httptest.Server) *Client {
 	return client
 }
 
+func TestDataCentreEndpoints(t *testing.T) {
+	cases := map[string]string{
+		"eu":  "https://mail.zoho.eu/api",
+		"com": "https://mail.zoho.com/api",
+		"ca":  "https://mail.zohocloud.ca/api",
+		"ae":  "https://mail.zoho.ae/api",
+		"cn":  "https://mail.zoho.com.cn/api",
+	}
+	for dc, want := range cases {
+		got, err := APIBase(dc)
+		if err != nil {
+			t.Fatalf("APIBase(%q): %v", dc, err)
+		}
+		if got != want {
+			t.Errorf("APIBase(%q) = %q, want %q", dc, got, want)
+		}
+	}
+	tokenURL, err := TokenURL("ca")
+	if err != nil {
+		t.Fatalf("TokenURL(ca): %v", err)
+	}
+	if tokenURL != "https://accounts.zohocloud.ca/oauth/v2/token" {
+		t.Errorf("TokenURL(ca) = %q", tokenURL)
+	}
+	for _, bad := range []string{"uae", "uk", "sg", "xx"} {
+		if ValidDC(bad) {
+			t.Errorf("ValidDC(%q) = true, want false", bad)
+		}
+	}
+}
+
 func TestFoldersBuildParentPaths(t *testing.T) {
 	srv := fakeServer(t)
 	defer srv.Close()
