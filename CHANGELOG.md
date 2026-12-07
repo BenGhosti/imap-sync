@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-07
+
+Documentation and tooling only, no application code changes.
+
+### Added
+
+- `scripts/zoho-token.ps1`: Windows helper that exchanges a Self Client grant
+  code for a Zoho refresh token, verifies it against the Mail API, writes the
+  three values to a file readable only by the current user and copies the token
+  to the clipboard. Secrets are masked on the console.
+- The Zoho setup instructions in README and `docs/UNRAID.md` reference the
+  script.
+
 ## [0.4.1] - 2026-12-07
 
 Corrected the Zoho region endpoints.
