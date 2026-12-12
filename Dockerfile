@@ -16,7 +16,7 @@ RUN VERSION="${VERSION:-$(cat VERSION)}" && \
     -o /out/imap-sync ./cmd/imap-sync
 
 # ---- runtime ---------------------------------------------------------------
-FROM alpine:3.22
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata su-exec
 
