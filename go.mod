@@ -3,7 +3,7 @@ module github.com/BenGhosti/imap-sync
 go 1.27
 
 require (
-	github.com/emersion/go-imap/v2 v2.0.0-beta.9
+	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/pquerna/otp v1.5.0
 	golang.org/x/crypto v0.60.0
 	modernc.org/sqlite v1.64.0
